@@ -48,6 +48,10 @@ export default function AdminPage() {
                 router.replace('/cnc');
                 return;
             }
+            if (availableChoices.includes('hr')) {
+                router.replace('/hr');
+                return;
+            }
             if (availableChoices.includes('finance')) {
                 router.replace('/finance');
                 return;

@@ -6,6 +6,7 @@ import { UserProfile } from "./UserProfile";
 import { UserRoles } from "./UserRoles";
 import FinanceAndAccounting from "../Finance&Accounting/FinanceAndAccounting";
 import AdminMobile from "../MobileAdmin/MobileAdmin";
+import HRMobile from "../HRMobile/HRMobile";
 import { useRouter } from "next/navigation";
 import StockManager from "../StockManager/StockManager";
 import SalesTeamApp from "../SalesApp/SalesTeamApp";
@@ -58,6 +59,13 @@ export const AuthenticatedUser = ({
       )}
       {selectedRole && selectedRole == "WorkshopSupervisor" && (
         <WorkshopSupervisorApp
+          userData={userData}
+          selectedRole={selectedRole}
+          onRoleSelect={onRoleSelect}
+        />
+      )}
+      {selectedRole && selectedRole == "HR" && (
+        <HRMobile
           userData={userData}
           selectedRole={selectedRole}
           onRoleSelect={onRoleSelect}

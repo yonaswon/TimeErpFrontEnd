@@ -12,7 +12,7 @@ import {
 } from '@/lib/webDashboardAuth'
 import { WebDashboardRolePicker } from './WebDashboardRolePicker'
 
-type OtpClient = 'web' | 'finance' | 'stock' | 'workshop' | 'cnc'
+type OtpClient = 'web' | 'hr' | 'finance' | 'stock' | 'workshop' | 'cnc'
 
 interface OtpLoginProps {
     client?: OtpClient
@@ -20,6 +20,7 @@ interface OtpLoginProps {
 
 const CLIENT_META: Record<OtpClient, { title: string; letter: string; color: string }> = {
     web: { title: 'Admin', letter: 'A', color: '#2563EB' },
+    hr: { title: 'HR', letter: 'H', color: '#1F5C4A' },
     finance: { title: 'Finance & Accounting', letter: 'F', color: '#7C3AED' },
     stock: { title: 'Time Stock', letter: 'S', color: '#84CC16' },
     workshop: { title: 'Time Workshop', letter: 'W', color: '#0D9488' },

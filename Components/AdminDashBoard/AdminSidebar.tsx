@@ -14,7 +14,8 @@ import {
     Mic,
     MessageSquare,
     CalendarCheck,
-    Settings
+    Settings,
+    Users
 } from 'lucide-react';
 
 interface AdminSidebarProps {
@@ -43,7 +44,7 @@ const sections: Array<{ id: string; label: string; icon: any; parent?: string }>
     { id: 'stock', label: 'Stock', icon: Package },
     { id: 'stock-records', label: 'Stock Records', icon: ClipboardList },
     { id: 'material-usage', label: 'Material Usage', icon: Activity },
-    { id: 'attendance', label: 'Attendance', icon: CalendarCheck },
+    { id: 'hr', label: 'HR', icon: Users },
     { id: 'ai', label: 'AI Assistant', icon: Bot },
 ];
 

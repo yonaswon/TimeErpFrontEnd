@@ -1,6 +1,6 @@
 'use client';
 
-import { LayoutDashboard, Package, Scissors, Wallet, Wrench } from 'lucide-react';
+import { LayoutDashboard, Package, Scissors, Users, Wallet, Wrench } from 'lucide-react';
 import type { WebDashboardChoice } from '@/lib/webDashboardAuth';
 
 interface WebDashboardRolePickerProps {
@@ -28,9 +28,18 @@ const ALL_OPTIONS: Array<{
         Icon: LayoutDashboard,
     },
     {
+        choice: 'hr',
+        title: 'HR',
+        description: 'People, documents, attendance, requests, and payroll',
+        color: '#1F5C4A',
+        hoverBorder: 'hover:border-emerald-700',
+        bg: 'bg-emerald-50 dark:bg-emerald-900/20',
+        Icon: Users,
+    },
+    {
         choice: 'finance',
         title: 'Finance & Accounting',
-        description: 'Finance dashboard — attendance and payroll',
+        description: 'Finance dashboard — read-only payroll visibility',
         color: '#7C3AED',
         hoverBorder: 'hover:border-violet-500',
         bg: 'bg-violet-50 dark:bg-violet-900/20',

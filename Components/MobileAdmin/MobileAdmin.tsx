@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Wallet, Package, Home, Bot, BarChart2 } from "lucide-react";
+import { Wallet, Package, Home, Bot, DollarSign } from "lucide-react";
 import FinanceContent from "./Finace/FinanceContent";
 import StockContent from "./Stock/StockContent";
 import MobileAnalyticsContent from "./MobileAnalyticsContent";
@@ -9,8 +9,9 @@ import MobileHomeContent from "./MobileHomeContent";
 import CrmAdminDashboard from "@/Components/AdminDashBoard/CRM/CrmAdminDashboard";
 import AiChat from "@/Components/AdminDashBoard/Ai/AiChat";
 import { GlobalProfile } from "../GlobalComponents/GlobalProfile/GlobalProfile";
+import MobilePayrollAttendance from "./MobilePayrollAttendance";
 
-type TabType = "home" | "finance" | "stock" | "ai" | "profile";
+type TabType = "home" | "finance" | "stock" | "payroll" | "ai" | "profile";
 
 const AdminMobile = ({ userData, selectedRole, onRoleSelect }: any) => {
   const [activeTab, setActiveTab] = useState<TabType>("home");
@@ -31,6 +32,7 @@ const AdminMobile = ({ userData, selectedRole, onRoleSelect }: any) => {
     { id: "home" as TabType, label: "Home", icon: Home },
     { id: "finance" as TabType, label: "Finance", icon: Wallet },
     { id: "stock" as TabType, label: "Stock", icon: Package },
+    { id: "payroll" as TabType, label: "Payroll", icon: DollarSign },
     { id: "ai" as TabType, label: "AI", icon: Bot },
     { id: "profile" as TabType, label: "Profile", icon: null },
   ];
@@ -59,6 +61,8 @@ const AdminMobile = ({ userData, selectedRole, onRoleSelect }: any) => {
         return <FinanceContent />;
       case "stock":
         return <StockContent />;
+      case "payroll":
+        return <MobilePayrollAttendance />;
       case "ai":
         return <AiChat onClose={() => setActiveTab("home")} />;
       case "profile":

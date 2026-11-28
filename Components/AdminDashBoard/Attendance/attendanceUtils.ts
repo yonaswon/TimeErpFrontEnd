@@ -51,6 +51,16 @@ export function calculateHoursWorked(checkIn: string, checkOut: string): number 
     return diff > 0 ? Math.round((diff / 60) * 100) / 100 : 0;
 }
 
+export function convertDisplayTo24Hour(value: string): string {
+    if (!value || value === 'Missed' || value === 'Absent' || value === '—') return '';
+    if (parseTime24h(value) !== null) return value.length === 5 ? value : value.padStart(5, '0');
+    const mins = parseTime12h(value);
+    if (mins === null) return '';
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
 export function convertTo12Hour(time24: string): string {
     const mins = parseTime24h(time24);
     if (mins === null) return '';
@@ -432,6 +442,50 @@ const FULL_DAY_PENALTY_MIN = 480;  // 8 hours in minutes
 /**
  * Format penalty minutes as "HH:MM" string for display.
  */
+export function formatZktLastSync(iso: string | null | undefined): string {
+    if (!iso) return 'Never';
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return 'Never';
+    const abs = date.toLocaleString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+    });
+    const diffMs = Date.now() - date.getTime();
+    const mins = Math.max(0, Math.round(diffMs / 60000));
+    let rel = `${mins} min ago`;
+    if (mins < 1) rel = 'just now';
+    else if (mins >= 60) {
+        const hours = Math.floor(mins / 60);
+        rel = hours >= 24 ? `${Math.floor(hours / 24)}d ago` : `${hours}h ago`;
+    }
+    return `${abs} · ${rel}`;
+}
+
+export function getAttendanceViewerRoles(): { isAdmin: boolean; isHR: boolean; isFinance: boolean } {
+    if (typeof window === 'undefined') return { isAdmin: false, isHR: false, isFinance: false };
+    try {
+        const raw = localStorage.getItem('user_data');
+        if (!raw) return { isAdmin: false, isHR: false, isFinance: false };
+        const user = JSON.parse(raw);
+        const roles: string[] = (user?.role || []).map((r: { Name?: string }) => r.Name || '');
+        return {
+            isAdmin: roles.includes('Admin'),
+            isHR: roles.includes('HR'),
+            isFinance: roles.includes('Finance&Accounting'),
+        };
+    } catch {
+        return { isAdmin: false, isHR: false, isFinance: false };
+    }
+}
+
+export function formatPenaltyEtb(amount: number | undefined | null): string {
+    if (!amount) return '0 ETB';
+    return `${amount.toLocaleString(undefined, { maximumFractionDigits: 2 })} ETB`;
+}
+
 export function formatPenaltyMinutes(minutes: number): string {
     const h = Math.floor(Math.abs(minutes) / 60);
     const m = Math.abs(minutes) % 60;
@@ -484,6 +538,19 @@ export function calculateDayPenaltyMinutes(
     return Math.min(morningDelay + earlyLeave, FULL_DAY_PENALTY_MIN);
 }
 
+export function formatMinutesToHM(minutes: number): string {
+    if (!minutes || minutes <= 0) return '0m';
+    const h = Math.floor(minutes / 60);
+    const m = Math.round(minutes % 60);
+    if (h === 0) return `${m}m`;
+    if (m === 0) return `${h}h`;
+    return `${h}h ${m}m`;
+}
+
+export function sumPenaltyMinutes(logs: DailyLog[]): number {
+    return logs.reduce((acc, log) => acc + (log.penalty_minutes || 0), 0);
+}
+
 /**
  * Calculate total penalty hours for an employee across all non-exempted logs.
  */
@@ -493,6 +560,16 @@ export function calculateTotalPenaltyHours(
     holidays: HolidaySet,
     exemptions: DayExemptionMap
 ): number {
+    const hasBackendPenalty = logs.some(l => typeof l.penalty_minutes === 'number');
+    if (hasBackendPenalty) {
+        let totalMinutes = 0;
+        for (const log of logs) {
+            if (isDayExempted(log.date, employeeId, holidays, exemptions)) continue;
+            totalMinutes += (log.penalty_minutes || 0);
+        }
+        return Math.round((totalMinutes / 60) * 100) / 100;
+    }
+
     let totalMinutes = 0;
     for (const log of logs) {
         if (isDayExempted(log.date, employeeId, holidays, exemptions)) continue;

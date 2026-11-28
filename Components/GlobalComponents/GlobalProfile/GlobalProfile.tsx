@@ -2,10 +2,12 @@
 
 import { useState } from 'react'
 import { useTheme } from 'next-themes'
-import { BarChart3 } from 'lucide-react'
+import { BarChart3, Timer } from 'lucide-react'
 import { AdminUserManager } from '../../Admin/AdminUserManager/AdminUserManager'
 import PerformanceDashboard from './PerformanceDashboard'
 import AttendanceDashboard from './AttendanceDashboard'
+import OvertimeDashboard from './OvertimeDashboard'
+import MyHR from './MyHR'
 import { clearWebDashboardChoice } from '@/lib/webDashboardAuth'
 
 interface GlobalProfileProps {
@@ -19,6 +21,8 @@ export const GlobalProfile = ({ user, userData, selectedRole, onRoleSelect }: Gl
     const { theme, setTheme } = useTheme()
     const [showDashboard, setShowDashboard] = useState(false)
     const [showAttendance, setShowAttendance] = useState(false)
+    const [showOvertime, setShowOvertime] = useState(false)
+    const [showMyHR, setShowMyHR] = useState(false)
 
     const handleLogout = () => {
         localStorage.removeItem('access_token')
@@ -92,9 +96,37 @@ export const GlobalProfile = ({ user, userData, selectedRole, onRoleSelect }: Gl
                 >
                     <span className="flex items-center gap-2.5">
                         <BarChart3 size={18} />
-                        <span className="font-semibold text-sm">Attendance Dashboard</span>
+                        <span className="font-semibold text-sm">My Attendance</span>
                     </span>
                     <span className="text-xs bg-white/20 px-2.5 py-1 rounded-md">View →</span>
+                </button>
+            </div>
+
+            {/* Overtime Button */}
+            <div className="w-full max-w-sm px-4">
+                <button
+                    onClick={() => setShowOvertime(true)}
+                    className="w-full px-4 py-3 bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-700 hover:to-purple-700 rounded-lg text-left text-white transition-all flex items-center justify-between shadow-md hover:shadow-lg"
+                >
+                    <span className="flex items-center gap-2.5">
+                        <Timer size={18} />
+                        <span className="font-semibold text-sm">Overtime</span>
+                    </span>
+                    <span className="text-xs bg-white/20 px-2.5 py-1 rounded-md">Open →</span>
+                </button>
+            </div>
+
+            {/* My HR Button */}
+            <div className="w-full max-w-sm px-4">
+                <button
+                    onClick={() => setShowMyHR(true)}
+                    className="w-full px-4 py-3 bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-700 hover:to-orange-700 rounded-lg text-left text-white transition-all flex items-center justify-between shadow-md hover:shadow-lg"
+                >
+                    <span className="flex items-center gap-2.5">
+                        <BarChart3 size={18} />
+                        <span className="font-semibold text-sm">My HR</span>
+                    </span>
+                    <span className="text-xs bg-white/20 px-2.5 py-1 rounded-md">Open →</span>
                 </button>
             </div>
 
@@ -201,6 +233,15 @@ export const GlobalProfile = ({ user, userData, selectedRole, onRoleSelect }: Gl
             <AttendanceDashboard
                 isOpen={showAttendance}
                 onClose={() => setShowAttendance(false)}
+            />
+
+            {/* My HR */}
+            <MyHR isOpen={showMyHR} onClose={() => setShowMyHR(false)} />
+
+            {/* Overtime Dashboard */}
+            <OvertimeDashboard
+                isOpen={showOvertime}
+                onClose={() => setShowOvertime(false)}
             />
         </div>
     )

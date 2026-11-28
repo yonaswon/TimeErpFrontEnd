@@ -1,4 +1,5 @@
 export const ADMIN_ROLE = 'Admin';
+export const HR_ROLE = 'HR';
 export const FINANCE_ROLE = 'Finance&Accounting';
 export const STOCK_ROLE = 'Stock Manager';
 export const WORKSHOP_ROLE = 'WorkshopSupervisor';
@@ -6,9 +7,9 @@ export const CNC_OPERATOR_ROLE = 'CNC_OPEREATOR';
 export const GRAPHIC_DESIGNER_ROLE = 'Graphic Designer';
 export const WEB_DASHBOARD_ROLE_KEY = 'web_dashboard_role';
 
-export type WebDashboardChoice = 'admin' | 'finance' | 'stock' | 'workshop' | 'cnc';
+export type WebDashboardChoice = 'admin' | 'hr' | 'finance' | 'stock' | 'workshop' | 'cnc';
 
-export type WebDashboardPath = '/admin' | '/finance' | '/stock' | '/workshop' | '/cnc';
+export type WebDashboardPath = '/admin' | '/hr' | '/finance' | '/stock' | '/workshop' | '/cnc';
 
 export interface UserRole {
     id: number;
@@ -23,6 +24,7 @@ export interface WebUserData {
 
 export interface WebDashboardRoles {
     isAdmin: boolean;
+    isHr: boolean;
     isFinance: boolean;
     isStock: boolean;
     isWorkshop: boolean;
@@ -35,6 +37,7 @@ export interface WebDashboardRoles {
 export function getWebDashboardRoles(user: WebUserData | null): WebDashboardRoles {
     const roles = user?.role ?? [];
     const isAdmin = roles.some((r) => r.Name === ADMIN_ROLE);
+    const isHr = roles.some((r) => r.Name === HR_ROLE);
     const isFinance = roles.some((r) => r.Name === FINANCE_ROLE);
     const isStock = roles.some((r) => r.Name === STOCK_ROLE);
     const isWorkshop = roles.some((r) => r.Name === WORKSHOP_ROLE);
@@ -47,6 +50,7 @@ export function getWebDashboardRoles(user: WebUserData | null): WebDashboardRole
 
     const availableChoices: WebDashboardChoice[] = [];
     if (isAdmin) availableChoices.push('admin');
+    if (isHr || isAdmin) availableChoices.push('hr');
     // Finance desktop requires Admin + Finance&Accounting
     if (isAdmin && isFinance) availableChoices.push('finance');
     if (isStock) availableChoices.push('stock');
@@ -55,6 +59,7 @@ export function getWebDashboardRoles(user: WebUserData | null): WebDashboardRole
 
     return {
         isAdmin,
+        isHr,
         isFinance,
         isStock,
         isWorkshop,
@@ -80,6 +85,7 @@ export function getWebDashboardChoice(): WebDashboardChoice | null {
     const value = localStorage.getItem(WEB_DASHBOARD_ROLE_KEY);
     if (
         value === 'admin' ||
+        value === 'hr' ||
         value === 'finance' ||
         value === 'stock' ||
         value === 'workshop' ||
@@ -100,6 +106,7 @@ export function clearWebDashboardChoice(): void {
 
 export function resolveWebDashboardPath(choice: WebDashboardChoice): WebDashboardPath {
     if (choice === 'admin') return '/admin';
+    if (choice === 'hr') return '/hr';
     if (choice === 'finance') return '/finance';
     if (choice === 'workshop') return '/workshop';
     if (choice === 'cnc') return '/cnc';
@@ -127,6 +134,7 @@ export function applyWebDashboardChoice(choice: WebDashboardChoice): WebDashboar
 /** Map a path returned by resolvePostLoginRoute to a dashboard choice. */
 export function pathToWebDashboardChoice(path: WebDashboardPath): WebDashboardChoice {
     if (path === '/admin') return 'admin';
+    if (path === '/hr') return 'hr';
     if (path === '/finance') return 'finance';
     if (path === '/workshop') return 'workshop';
     if (path === '/cnc') return 'cnc';

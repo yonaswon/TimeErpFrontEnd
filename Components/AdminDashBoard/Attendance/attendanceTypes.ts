@@ -2,6 +2,8 @@
 
 export type FilterPreset = 'today' | 'yesterday' | 'this_week' | 'this_month' | 'custom';
 
+export type SalaryMode = 'hourly' | 'monthly';
+
 export type DayExemption = 'holiday' | 'leave';
 
 /** Keyed by date string "06 May 2026" — global holidays apply to all employees */
@@ -10,75 +12,252 @@ export type HolidaySet = Set<string>;
 /** Keyed by "zkt_user_id:date" — per-employee known leave */
 export type DayExemptionMap = Record<string, DayExemption>;
 
+export type AttendancePeriodStatus = 'open' | 'closed';
+
+export interface AttendancePeriod {
+  id: number;
+  start_date: string;
+  end_date: string | null;
+  status: AttendancePeriodStatus;
+  label: string;
+  ethiopian_label: string;
+  snapshot?: any;
+  created_at: string;
+  closed_at: string | null;
+  created_by?: string | null;
+  closed_by?: string | null;
+}
+
+export type RequestStatus = 'pending' | 'finance_approved' | 'approved' | 'rejected' | 'cancelled';
+
+export interface AttendanceEditRequest {
+  id: number;
+  zkt_user_id: string;
+  employee_name: string;
+  is_assembly_team: boolean;
+  date: string;
+  date_iso: string;
+  original_check_in: string;
+  original_check_out: string;
+  requested_check_in: string;
+  requested_check_out: string;
+  approved_check_in: string;
+  approved_check_out: string;
+  reason: string;
+  status: RequestStatus;
+  penalty_minutes: number;
+  period_id: number | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  review_note: string;
+  finance_reviewed_by?: string | null;
+  finance_reviewed_at?: string | null;
+  finance_note?: string;
+  finance_check_in?: string;
+  finance_check_out?: string;
+  created_at: string;
+}
+
+export interface AttendanceUserItem {
+  zkt_user_id: string;
+  name?: string;
+  name_in_zkt: string;
+  connected: boolean;
+  connected_user: {
+    id: number;
+    username: string;
+    telegram_user_name: string;
+    telegram_id: number;
+    full_name?: string;
+    roles: string[];
+  } | null;
+  is_assembly_team: boolean;
+  is_hidden: boolean;
+  connected_at: string | null;
+}
+
+export interface ConnectableUser {
+  id: number;
+  username: string;
+  telegram_user_name: string;
+  telegram_id: number;
+  full_name?: string;
+  display_name?: string;
+  roles: string[];
+}
+
 export interface DailyLog {
-    date: string;           // "06 May 2026"
-    check_in: string;       // "08:05 AM", "Missed", or "Absent"
-    check_out: string;      // "05:10 PM", "Missed", or "Absent"
-    all_punches: string[];
-    hours: number;
-    missed_in: boolean;
-    missed_out: boolean;
-    absent: boolean;        // true = no biometric tap at all that day
+  date: string; // "06 May 2026"
+  date_iso?: string;
+  ethiopian_date?: string;
+  day_of_week?: string;
+  check_in: string; // "08:05 AM", "Missed", or "Absent"
+  check_out: string; // "05:10 PM", "Missed", or "Absent"
+  display_check_in?: string;
+  display_check_out?: string;
+  all_punches: string[];
+  hours: number;
+  missed_in: boolean;
+  missed_out: boolean;
+  absent: boolean; // true = no biometric tap at all that day
+  auto_checkout?: boolean;
+  delay_minutes?: number;
+  early_leave_minutes?: number;
+  penalty_minutes?: number;
+  is_sunday?: boolean;
+  is_holiday?: boolean;
+  is_leave?: boolean;
+  status?: string;
+  edit?: {
+    original_check_in?: string;
+    original_check_out?: string;
+    approved_check_in?: string;
+    approved_check_out?: string;
+  } | null;
+  request?: AttendanceEditRequest | null;
 }
 
 export interface EmployeeStat {
-    zkt_user_id: string;
-    name: string;
-    telegram_username: string;
-    working_days: number;
-    absent_days: number;
-    total_hours: number;
-    avg_hours: number;
-    delays: number;
-    early_birds: number;
-    missed_checkouts: number;
-    missed_checkins: number;
-    daily_logs: DailyLog[];
+  zkt_user_id: string;
+  name: string;
+  telegram_username: string;
+  connected?: boolean;
+  connected_user?: {
+    id: number;
+    username: string;
+    telegram_user_name: string;
+    telegram_id: number;
+    roles: string[];
+  } | null;
+  is_assembly_team?: boolean;
+  is_hidden?: boolean;
+  working_days: number;
+  absent_days: number;
+  total_hours: number;
+  avg_hours: number;
+  delays: number;
+  total_delay_minutes?: number;
+  early_birds: number;
+  early_leave_count?: number;
+  total_early_leave_minutes?: number;
+  missed_checkouts: number;
+  missed_checkins: number;
+  penalty_minutes?: number;
+  penalty_hours?: number;
+  penalty_amount?: number;
+  hourly_rate?: number;
+  minute_rate?: number;
+  salary_configured?: boolean;
+  expected_hours?: number;
+  pending_requests?: number;
+  pending_finance_requests?: number;
+  pending_admin_requests?: number;
+  daily_logs: DailyLog[];
 }
 
 export interface AttendanceResponse {
-    start_date: string;
-    end_date: string;
-    stats: EmployeeStat[];
+  start_date: string;
+  end_date: string;
+  ethiopian_start?: string;
+  ethiopian_end?: string;
+  ethiopian_range?: string;
+  period?: AttendancePeriod | null;
+  frozen?: boolean;
+  totals?: {
+    employees: number;
+    connected: number;
+    assembly: number;
+    workdays: number;
+    present_days: number;
+    absent_days: number;
+    late_count: number;
+    total_delay_minutes: number;
+    early_leave_count: number;
+    total_early_leave_minutes: number;
+    total_penalty_minutes: number;
+    total_penalty_hours: number;
+    total_penalty_amount?: number;
+    total_hours: number;
+    pending_requests: number;
+    pending_finance_requests?: number;
+    pending_admin_requests?: number;
+  };
+  stats: EmployeeStat[];
+  setup_required?: boolean;
+  zkt_last_synced_at?: string | null;
+  zkt_users_count?: number;
+  zkt_attendance_count?: number;
+}
+
+export interface SelfAttendanceResponse {
+  connected: boolean;
+  employee: {
+    zkt_user_id: string;
+    name: string;
+    telegram_username: string;
+    is_assembly_team: boolean;
+  } | null;
+  period: AttendancePeriod | null;
+  periods: AttendancePeriod[];
+  summary: {
+    working_days: number;
+    absent_days: number;
+    total_hours: number;
+    total_delay_minutes: number;
+    early_leave_count: number;
+    total_early_leave_minutes: number;
+    penalty_minutes: number;
+    penalty_hours: number;
+    penalty_amount?: number;
+    hourly_rate?: number;
+    minute_rate?: number;
+    salary_configured?: boolean;
+    missed_checkins: number;
+    missed_checkouts: number;
+    expected_hours: number;
+    delays: number;
+  } | null;
+  daily_logs: DailyLog[];
+  requests: AttendanceEditRequest[];
+  zkt_last_synced_at?: string | null;
 }
 
 export interface EditTarget {
-    employeeId: string;
-    date: string;
-    missingField: 'check_in' | 'check_out';
-    existingTime: string;
+  employeeId: string;
+  date: string;
+  missingField: 'check_in' | 'check_out';
+  existingTime: string;
 }
 
 // Keyed by "zkt_user_id:date"
 export type LocalEditsMap = Record<string, {
-    check_in?: string;
-    check_out?: string;
-    /** What the biometric originally recorded (empty string = absent) */
-    original_check_in?: string;
-    original_check_out?: string;
-    /** True if the day was fully absent before the edit */
-    was_absent?: boolean;
-    /** True if the day had check-in but no check-out before the edit */
-    was_missed_out?: boolean;
+  check_in?: string;
+  check_out?: string;
+  original_check_in?: string;
+  original_check_out?: string;
+  was_absent?: boolean;
+  was_missed_out?: boolean;
 }>;
 export type DayEdits = { check_in?: string; check_out?: string };
-
-export type SalaryMode = 'hourly' | 'monthly';
 
 // ─── Overtime & Loan types ────────────────────────────────────────────────────
 
 export type OvertimeType = 'after_work' | 'sunday' | 'holiday';
 
 export interface OvertimeEntry {
-    id: string;          // client-side uuid
-    hours: number;
-    type: OvertimeType;
-    amount: number;      // calculated: basicSalary/30/8 * hours * multiplier
+  id: string; // client-side uuid or request-generated id
+  hours: number;
+  type: OvertimeType;
+  amount: number; // calculated: basicSalary/30/8 * hours * multiplier
+  date?: string;
+  request_id?: number;
+  participant_id?: number;
+  source?: 'overtime_request' | string;
 }
 
 export interface PayrollExtra {
-    overtime_entries: OvertimeEntry[];
-    loan_amount: number;
+  overtime_entries: OvertimeEntry[];
+  loan_amount: number;
 }
 
 /** Keyed by zkt_user_id */
@@ -87,59 +266,34 @@ export type PayrollExtrasMap = Record<string, PayrollExtra>;
 // ─── Payroll types ───────────────────────────────────────────────────────────
 
 export interface PayrollConfig {
-    /** Per-employee agreed net pay at full attendance (no OT, no penalty), keyed by zkt_user_id */
-    agreedNetPays: Record<string, string>;
-    /** Per-employee working days (col E, default 30) */
-    workingDays: Record<string, string>;
-    /** Per-employee non-taxable transport allowance (col G) */
-    transports: Record<string, string>;
-    /** Per-employee taxable transport allowance (col H) */
-    taxableTransports: Record<string, string>;
-    /** Global default non-taxable transport allowance (ETB) */
-    defaultTransport: string;
-    /** Employees whose time penalty is ignored */
-    ignoreTimePenalty: Record<string, boolean>;
+  agreedNetPays: Record<string, string>;
+  workingDays: Record<string, string>;
+  transports: Record<string, string>;
+  taxableTransports: Record<string, string>;
+  defaultTransport: string;
+  ignoreTimePenalty: Record<string, boolean>;
 }
 
-/** Payroll row matching Payroll_May_2026.xlsx column layout */
 export interface PayrollRow {
-    zkt_user_id: string;
-    name: string;
-    position: string;
-    /** What admin enters — agreed take-home at full attendance (no OT, no penalty) */
-    agreedNetPay: number;
-    /** D: Basic Salary (gross monthly) — derived from agreedNetPay */
-    basicSalary: number;
-    /** E: Working days */
-    workingDays: number;
-    /** F: Salary for working days = D/30 × E */
-    salaryForWorkingDays: number;
-    /** G: Non-taxable transportation allowance */
-    nonTaxableTransport: number;
-    /** H: Taxable transportation allowance */
-    taxableTransport: number;
-    /** I: Over Time Payment */
-    overtimeTotal: number;
-    /** J: Hour Penalty (ETB, negative) */
-    hourPenaltyAmount: number;
-    /** K: Gross pay = F+G+H+I+J */
-    grossPay: number;
-    /** L: Taxable income = F+H+I (penalty excluded) */
-    taxableIncome: number;
-    /** M: Income Tax (PAYE on L) */
-    incomeTax: number;
-    /** N: Pension 7% */
-    pensionEmployee: number;
-    /** O: Pension 11% */
-    pensionEmployer: number;
-    /** P: Loan Deduction */
-    loanAmount: number;
-    /** Q: Total Deductions = M+N+P */
-    totalDeduction: number;
-    /** R: Net Pay = K − Q */
-    netPay: number;
-    /** Attendance: total penalty hours (for display) */
-    penaltyHours: number;
-    /** Attendance: expected hours in period */
-    expectedHours: number;
+  zkt_user_id: string;
+  name: string;
+  position: string;
+  agreedNetPay: number;
+  basicSalary: number;
+  workingDays: number;
+  salaryForWorkingDays: number;
+  nonTaxableTransport: number;
+  taxableTransport: number;
+  overtimeTotal: number;
+  hourPenaltyAmount: number;
+  grossPay: number;
+  taxableIncome: number;
+  incomeTax: number;
+  pensionEmployee: number;
+  pensionEmployer: number;
+  loanAmount: number;
+  totalDeduction: number;
+  netPay: number;
+  penaltyHours: number;
+  expectedHours: number;
 }

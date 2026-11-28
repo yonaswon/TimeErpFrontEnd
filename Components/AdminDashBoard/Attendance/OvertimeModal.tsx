@@ -98,18 +98,25 @@ export default function OvertimeModal({ employeeName, basicSalary, entries, onSa
                     {rows.map((row) => (
                         <div key={row.id} className="grid gap-2 items-center" style={{ gridTemplateColumns: '1fr 160px 120px 32px' }}>
                             {/* Type */}
-                            <select
-                                value={row.type}
-                                onChange={(e) => updateRow(row.id, 'type', e.target.value as OvertimeType)}
-                                className="rounded-lg px-3 text-sm outline-none"
-                                style={{ height: 36, background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }}
-                            >
-                                {OT_TYPES.map((t) => (
-                                    <option key={t.value} value={t.value}>
-                                        {t.label} (×{t.multiplier})
-                                    </option>
-                                ))}
-                            </select>
+                            <div className="flex flex-col gap-0.5">
+                                <select
+                                    value={row.type}
+                                    onChange={(e) => updateRow(row.id, 'type', e.target.value as OvertimeType)}
+                                    className="rounded-lg px-3 text-sm outline-none"
+                                    style={{ height: 36, background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }}
+                                >
+                                    {OT_TYPES.map((t) => (
+                                        <option key={t.value} value={t.value}>
+                                            {t.label} (×{t.multiplier})
+                                        </option>
+                                    ))}
+                                </select>
+                                {row.request_id && (
+                                    <span style={{ fontSize: 9, color: 'var(--admin-text-secondary)' }}>
+                                        Request #{row.request_id}{row.date ? ` · ${row.date}` : ''}
+                                    </span>
+                                )}
+                            </div>
 
                             {/* Hours */}
                             <input

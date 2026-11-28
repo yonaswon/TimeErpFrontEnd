@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { Menu, LogOut, User } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import FinanceSidebar from './FinanceSidebar';
-import AttendanceDashboard from '../AdminDashBoard/Attendance/AttendanceDashboard';
+import FinanceReadOnlyDashboard from './FinanceReadOnlyDashboard';
 // Reuse the same CSS as AdminDashBoard for identical look & feel
 import '../AdminDashBoard/AdminDashBoard.css';
 import { clearWebDashboardChoice } from '@/lib/webDashboardAuth';
@@ -13,12 +13,12 @@ interface FinanceDashboardProps {
 }
 
 const sectionTitles: Record<string, string> = {
-    attendance: 'Attendance & Payroll',
+    payroll: 'Payroll Overview (Read-only)',
 };
 
 export default function FinanceDashboard({ userName }: FinanceDashboardProps) {
     const [isSidebarOpen, setIsSidebarOpen] = useState(true);
-    const [activeSection, setActiveSection] = useState('attendance');
+    const [activeSection, setActiveSection] = useState('payroll');
     const router = useRouter();
 
     const handleLogout = () => {
@@ -30,10 +30,10 @@ export default function FinanceDashboard({ userName }: FinanceDashboardProps) {
 
     const renderContent = () => {
         switch (activeSection) {
-            case 'attendance':
-                return <AttendanceDashboard />;
+            case 'payroll':
+                return <FinanceReadOnlyDashboard />;
             default:
-                return <AttendanceDashboard />;
+                return <FinanceReadOnlyDashboard />;
         }
     };
 

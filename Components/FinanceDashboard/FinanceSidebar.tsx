@@ -10,7 +10,7 @@ interface FinanceSidebarProps {
 }
 
 const sections = [
-    { id: 'attendance', label: 'Attendance', icon: CalendarCheck },
+    { id: 'payroll', label: 'Payroll Overview', icon: CalendarCheck },
     // More tabs can be added here later
 ];
 

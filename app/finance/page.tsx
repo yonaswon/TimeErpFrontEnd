@@ -37,6 +37,10 @@ export default function FinancePage() {
                 router.replace('/admin');
                 return;
             }
+            if (availableChoices.includes('hr')) {
+                router.replace('/hr');
+                return;
+            }
             if (availableChoices.includes('stock')) {
                 router.replace('/stock');
                 return;

@@ -22,10 +22,10 @@ function saveWorkbook(wb: XLSX.WorkBook, filename: string) {
 
 export function exportAttendanceExcel(
     employees: EmployeeStat[],
-    localEdits: LocalEditsMap,
-    holidays: HolidaySet,
-    exemptions: DayExemptionMap,
-    period: string,
+    localEdits: LocalEditsMap = {},
+    holidays: HolidaySet = new Set(),
+    exemptions: DayExemptionMap = {},
+    period: string = 'Current Period',
     companyName = 'NAHOM ALI ABDORAZAK'
 ) {
     const wb = XLSX.utils.book_new();

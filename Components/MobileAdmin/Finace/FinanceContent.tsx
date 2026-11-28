@@ -74,6 +74,7 @@ const FinanceContent = () => {
 
       {/* Tab Content */}
       <TabContent activeTab={activeTab} />
+
     </div>
   );
 };

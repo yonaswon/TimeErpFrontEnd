@@ -44,6 +44,14 @@ export default function AdminDashBoard() {
     const [selectedPurchase, setSelectedPurchase] = useState<number | null>(null);
     const [selectedContainer, setSelectedContainer] = useState<number | null>(null);
 
+    const handleSectionChange = (section: string) => {
+        if (section === 'hr') {
+            window.location.href = '/hr';
+            return;
+        }
+        setActiveSection(section);
+    };
+
     const fetchDashboardData = async (currentFilters: Filters) => {
         try {
             setLoading(true);
@@ -157,7 +165,7 @@ export default function AdminDashBoard() {
             {activeSection !== 'ai' && (
                 <AdminSidebar
                     activeSection={activeSection}
-                    onSectionChange={setActiveSection}
+                    onSectionChange={handleSectionChange}
                     isOpen={isSidebarOpen}
                     setIsOpen={setIsSidebarOpen}
                 />
