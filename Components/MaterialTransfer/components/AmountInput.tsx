@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Material, Inventory } from '../types';
+import { isPieceMaterial, isWholeNumber, quantityStep, quantityMin } from '@/utils/quantity';
 
 interface AmountInputProps {
   material: Material;
@@ -52,6 +53,11 @@ export const AmountInput: React.FC<AmountInputProps> = ({
     
     if (!amount || parseFloat(amount) <= 0) {
       setError('Please enter a valid amount');
+      return;
+    }
+
+    if (isPieceMaterial(material.type) && !isWholeNumber(amount)) {
+      setError(`${material.name} is a piece material. Enter a whole number (1, 2, 3, ...).`);
       return;
     }
 
@@ -128,8 +134,9 @@ export const AmountInput: React.FC<AmountInputProps> = ({
           <input
             id="amount"
             type="number"
-            step="0.001"
-            min="0"
+            step={quantityStep(material.type)}
+            min={quantityMin(material.type)}
+            inputMode={isPieceMaterial(material.type) ? 'numeric' : 'decimal'}
             max={available}
             value={amount}
             onChange={(e) => {

@@ -15,6 +15,7 @@ import {
   Trash2,
 } from "lucide-react";
 import api from "@/api";
+import { isPieceMaterial, isWholeNumber, quantityStep, quantityMin } from "@/utils/quantity";
 
 interface Maintenance {
   id: number;
@@ -254,6 +255,14 @@ export const CompletedMaintenance = ({ userId }: CompletedMaintenanceProps) => {
 
     if (validMaterials.length === 0) {
       setError("Please add at least one material with valid amount");
+      return;
+    }
+
+    const invalidPiece = validMaterials.find(
+      (usage) => isPieceMaterial(usage.material_type) && !isWholeNumber(usage.amount)
+    );
+    if (invalidPiece) {
+      setError(`${invalidPiece.material_name} is a piece material. Enter a whole number (1, 2, 3, ...).`);
       return;
     }
 
@@ -671,8 +680,9 @@ export const CompletedMaintenance = ({ userId }: CompletedMaintenanceProps) => {
                           </label>
                           <input
                             type="number"
-                            step="0.01"
-                            min="0"
+                            step={quantityStep(usage.material_type)}
+                            min={quantityMin(usage.material_type)}
+                            inputMode={isPieceMaterial(usage.material_type) ? "numeric" : "decimal"}
                             value={usage.amount || ""}
                             onChange={(e) =>
                               handleMaterialChange(

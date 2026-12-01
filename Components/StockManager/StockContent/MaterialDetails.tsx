@@ -337,6 +337,7 @@ export const MaterialDetails = ({
         <ReleaseAdjustmentOverlay
           materialId={material.id}
           materialName={material.name}
+          materialType={material.type}
           available={getRealAvailable(material)}
           onClose={() => setShowAdjustment(false)}
           onSuccess={() => {

@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { X, Loader2 } from 'lucide-react';
 import api from '@/api';
 import { Material, Inventory } from '../types';
+import { isPieceMaterial, isWholeNumber, quantityStep, quantityMin } from '@/utils/quantity';
 
 interface Props {
     materials: Material[];
@@ -20,10 +21,15 @@ export default function CreateLandPRecord({ materials, inventories, onClose, onC
     });
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const selectedMaterial = materials.find(m => m.id === parseInt(form.material));
 
     const handleSubmit = async () => {
         if (!form.material || !form.inventory || !form.price || !form.first_amount) {
             setError('All fields are required');
+            return;
+        }
+        if (isPieceMaterial(selectedMaterial?.type) && !isWholeNumber(form.first_amount)) {
+            setError('Piece materials must be whole numbers.');
             return;
         }
         try {
@@ -115,10 +121,12 @@ export default function CreateLandPRecord({ materials, inventories, onClose, onC
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Amount *</label>
                         <input
                             type="number"
-                            step="0.01"
+                            step={quantityStep(selectedMaterial?.type)}
+                            min={quantityMin(selectedMaterial?.type)}
+                            inputMode={isPieceMaterial(selectedMaterial?.type) ? 'numeric' : 'decimal'}
                             value={form.first_amount}
                             onChange={(e) => setForm({ ...form, first_amount: e.target.value })}
-                            placeholder="0.00"
+                            placeholder={isPieceMaterial(selectedMaterial?.type) ? '1' : '0.00'}
                             className="w-full px-3 py-2.5 border border-gray-200 dark:border-zinc-700 rounded-lg bg-gray-50 dark:bg-zinc-900 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                         />
                     </div>

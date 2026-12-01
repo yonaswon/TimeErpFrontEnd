@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { X, AlertCircle, CheckCircle, Package } from "lucide-react";
+import { isPieceMaterial, quantityStep, quantityMin, isWholeNumber } from "@/utils/quantity";
 
 interface Release {
   id: number;
@@ -75,16 +76,21 @@ const ReleaseEditOverlay: React.FC<ReleaseEditOverlayProps> = ({
       return;
     }
 
-    if (enteredAmount === currentAmount) {
-      setMessage({ type: "error", text: "New amount cannot be the same as current amount" });
+    if (enteredAmount <= 0) {
+      setMessage({ type: "error", text: "Amount must be greater than zero" });
       return;
     }
 
-    if (enteredAmount > currentAmount) {
-      setMessage({ 
-        type: "error", 
-        text: "Cannot increase release amount. Please create an additional release instead." 
+    if (isPieceMaterial(release.material.type) && !isWholeNumber(newAmount)) {
+      setMessage({
+        type: "error",
+        text: `${release.material.name} is a piece material. Enter a whole number (1, 2, 3, ...).`,
       });
+      return;
+    }
+
+    if (enteredAmount === currentAmount) {
+      setMessage({ type: "error", text: "New amount cannot be the same as current amount" });
       return;
     }
 
@@ -115,8 +121,14 @@ const ReleaseEditOverlay: React.FC<ReleaseEditOverlayProps> = ({
     }
   };
 
+  const unitLabel = (type: string) => {
+    if (type === "A") return "m²";
+    if (type === "P") return "pcs";
+    return "m";
+  };
+
   const formatAmount = (amount: string, type: string) => {
-    return `${amount} ${type === "A" ? "m²" : "m"}`;
+    return `${amount} ${unitLabel(type)}`;
   };
 
   if (!isOpen) return null;
@@ -171,7 +183,11 @@ const ReleaseEditOverlay: React.FC<ReleaseEditOverlayProps> = ({
                   Type
                 </div>
                 <div className="font-medium text-gray-900 dark:text-white">
-                  {release.material.type === "A" ? "Area (m²)" : "Length (m)"}
+                  {release.material.type === "A"
+                    ? "Area (m²)"
+                    : release.material.type === "P"
+                      ? "Piece (pcs)"
+                      : "Length (m)"}
                 </div>
               </div>
             </div>
@@ -193,7 +209,11 @@ const ReleaseEditOverlay: React.FC<ReleaseEditOverlayProps> = ({
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                 New Release Amount
                 <span className="text-xs text-gray-500 dark:text-gray-400 ml-1">
-                  ({release.material.type === "A" ? "in m²" : "in meters"})
+                  ({release.material.type === "A"
+                    ? "in m²"
+                    : release.material.type === "P"
+                      ? "whole pieces"
+                      : "in meters"})
                 </span>
               </label>
               <div className="relative">
@@ -201,19 +221,20 @@ const ReleaseEditOverlay: React.FC<ReleaseEditOverlayProps> = ({
                   type="number"
                   value={newAmount}
                   onChange={(e) => setNewAmount(e.target.value)}
-                  step="0.01"
-                  min="0.01"
+                  step={quantityStep(release.material.type)}
+                  min={quantityMin(release.material.type)}
+                  inputMode={isPieceMaterial(release.material.type) ? "numeric" : "decimal"}
                   className="w-full px-4 py-3 bg-gray-50 dark:bg-zinc-700 border border-gray-200 dark:border-zinc-600 rounded-lg text-gray-900 dark:text-white text-lg font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  placeholder="Enter new amount"
+                  placeholder={isPieceMaterial(release.material.type) ? "1" : "0.00"}
                   disabled={isSubmitting}
                   required
                 />
                 <div className="absolute right-3 top-3 text-gray-500 dark:text-gray-400">
-                  {release.material.type === "A" ? "m²" : "m"}
+                  {unitLabel(release.material.type)}
                 </div>
               </div>
               <div className="mt-2 text-xs text-gray-500 dark:text-gray-400">
-                Enter a value less than current amount ({release.amount} {release.material.type === "A" ? "m²" : "m"})
+                Current: {formatAmount(release.amount, release.material.type)}. Enter a different whole amount if this is a piece material.
               </div>
             </div>
 
@@ -243,11 +264,11 @@ const ReleaseEditOverlay: React.FC<ReleaseEditOverlayProps> = ({
               <ul className="space-y-1 text-sm text-yellow-700 dark:text-yellow-500">
                 <li className="flex items-start gap-2">
                   <div className="w-1.5 h-1.5 rounded-full bg-yellow-500 mt-1.5"></div>
-                  <span>New amount must be less than current amount</span>
+                  <span>Piece materials must be whole numbers</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <div className="w-1.5 h-1.5 rounded-full bg-yellow-500 mt-1.5"></div>
-                  <span>Difference will be added to inventory as available material</span>
+                  <span>Stock is added back or deducted from the same inventory immediately</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <div className="w-1.5 h-1.5 rounded-full bg-yellow-500 mt-1.5"></div>
@@ -269,9 +290,10 @@ const ReleaseEditOverlay: React.FC<ReleaseEditOverlayProps> = ({
               <button
                 type="submit"
                 disabled={
-                  isSubmitting || 
-                  parseFloat(newAmount) >= parseFloat(release.amount) ||
-                  newAmount === release.amount
+                  isSubmitting ||
+                  parseFloat(newAmount) <= 0 ||
+                  newAmount === release.amount ||
+                  (isPieceMaterial(release.material.type) && !isWholeNumber(newAmount))
                 }
                 className="flex-1 px-4 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
               >

@@ -2,16 +2,18 @@
 import React, { useState } from 'react';
 import { X, Loader2, ArrowDownRight } from 'lucide-react';
 import api from '@/api';
+import { isPieceMaterial, isWholeNumber, quantityStep, quantityMin } from '@/utils/quantity';
 
 interface Props {
     materialId: number;
     materialName: string;
+    materialType?: string;
     available: string;
     onClose: () => void;
     onSuccess: () => void;
 }
 
-export default function ReleaseAdjustmentOverlay({ materialId, materialName, available, onClose, onSuccess }: Props) {
+export default function ReleaseAdjustmentOverlay({ materialId, materialName, materialType, available, onClose, onSuccess }: Props) {
     const [amount, setAmount] = useState('');
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -20,6 +22,10 @@ export default function ReleaseAdjustmentOverlay({ materialId, materialName, ava
     const handleSubmit = async () => {
         if (!amount || parseFloat(amount) <= 0) {
             setError('Please enter a valid amount greater than 0');
+            return;
+        }
+        if (isPieceMaterial(materialType) && !isWholeNumber(amount)) {
+            setError('Piece materials must be whole numbers (1, 2, 3, ...).');
             return;
         }
 
@@ -87,11 +93,12 @@ export default function ReleaseAdjustmentOverlay({ materialId, materialName, ava
                         </label>
                         <input
                             type="number"
-                            step="0.01"
-                            min="0"
+                            step={quantityStep(materialType)}
+                            min={quantityMin(materialType)}
+                            inputMode={isPieceMaterial(materialType) ? 'numeric' : 'decimal'}
                             value={amount}
                             onChange={(e) => setAmount(e.target.value)}
-                            placeholder="Enter amount..."
+                            placeholder={isPieceMaterial(materialType) ? '1' : 'Enter amount...'}
                             disabled={success}
                             className="w-full px-3 py-2.5 border border-gray-200 dark:border-zinc-700 rounded-lg bg-gray-50 dark:bg-zinc-900 text-sm text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:opacity-50"
                         />

@@ -2,6 +2,7 @@
 import { useState, useEffect } from "react";
 import api from "@/api";
 import { Order, Material, BomFormData, getBomEditMode } from "./types";
+import { isPieceMaterial, quantityStep, quantityMin, isWholeNumber } from "@/utils/quantity";
 
 interface BomFormOverlayProps {
   order: Order;
@@ -105,6 +106,8 @@ const BomFormOverlay = ({ order, onClose, onSuccess }: BomFormOverlayProps) => {
       } else {
         if (!item.amount || parseFloat(item.amount) <= 0) {
           validationErrors.push(`${label}: Amount required`);
+        } else if (isPieceMaterial(material.type) && !isWholeNumber(item.amount)) {
+          validationErrors.push(`${label}: Piece material must be a whole number`);
         }
         if (
           (item.width && parseFloat(item.width) > 0) ||
@@ -460,7 +463,9 @@ const BomFormOverlay = ({ order, onClose, onSuccess }: BomFormOverlayProps) => {
                           </label>
                           <input
                             type="number"
-                            step="0.01"
+                            step={quantityStep(type)}
+                            min={quantityMin(type)}
+                            inputMode={isPieceMaterial(type) ? "numeric" : "decimal"}
                             value={item.amount}
                             disabled={locked}
                             onChange={(e) =>

@@ -17,6 +17,8 @@ interface ReportRelease {
   additional_amount?: number;
   sale_id?: number;
   customer_name?: string | null;
+  from_inventory_name?: string | null;
+  to_inventory_name?: string | null;
   isDivider?: boolean;
   dividerLabel?: string;
 }
@@ -39,6 +41,10 @@ interface TimelineEvent {
   price?: number;
   inventory_id?: number;
   inventory_name?: string;
+  from_inventory_id?: number;
+  from_inventory_name?: string;
+  to_inventory_id?: number;
+  to_inventory_name?: string;
   created_by?: string | null;
   purchase_id?: number | null;
   record_id?: number;
@@ -65,6 +71,7 @@ interface LandPRecord {
   created_by: string | null;
   source: 'purchased' | 'default' | 'transfer';
   purchase_id: number | null;
+  inventory_id: number;
   inventory_name: string;
 }
 
@@ -167,6 +174,7 @@ export const GenerateExcelSidebar = ({ isOpen, onClose, telegramUsername }: Prop
           created_by: e.created_by ?? null,
           source: e.source as 'purchased' | 'default',
           purchase_id: e.purchase_id ?? null,
+          inventory_id: e.inventory_id ?? 0,
           inventory_name: e.inventory_name ?? '',
         }));
       setRecords(recs);
@@ -199,36 +207,61 @@ export const GenerateExcelSidebar = ({ isOpen, onClose, telegramUsername }: Prop
       // Records between selected and latest (exclusive of selected, inclusive of newer ones)
       const newerRecords = allRecords.slice(0, selectedIdx); // records newer than selected
 
-      // All releases from selected record date onwards (to today)
       const fromDate = rec.created_at;
+
+      // Follow the selected stock lot: transfers out of its inventory, then
+      // releases from those destination inventories. Do not include releases
+      // from unrelated inventories.
+      const outgoingTransfers = timeline
+        .filter(
+          (e) =>
+            e.type === 'transfer' &&
+            e.date >= fromDate &&
+            e.from_inventory_id === rec.inventory_id
+        )
+        .sort((a, b) => a.date.localeCompare(b.date));
+
+      const destinationFirstDate = new Map<number, string>();
+      for (const transfer of outgoingTransfers) {
+        const destination = transfer.to_inventory_id;
+        if (destination === undefined) continue;
+        const previous = destinationFirstDate.get(destination);
+        if (!previous || transfer.date < previous) {
+          destinationFirstDate.set(destination, transfer.date);
+        }
+      }
+
+      const scopeInventoryIds = new Set<number>([rec.inventory_id]);
+      destinationFirstDate.forEach((_date, inventoryId) => scopeInventoryIds.add(inventoryId));
+
       const releases = timeline
-        .filter(e => e.type === 'release' && e.date >= fromDate)
-        .sort((a, b) => a.date.localeCompare(b.date)); // chronological
+        .filter((e) => {
+          if (e.type !== 'release' || e.date < fromDate) return false;
+          if (!scopeInventoryIds.has(e.inventory_id ?? -1)) return false;
+          if (e.inventory_id === rec.inventory_id) return true;
+          const firstTransfer = destinationFirstDate.get(e.inventory_id ?? -1);
+          return !firstTransfer || e.date >= firstTransfer;
+        })
+        .sort((a, b) => a.date.localeCompare(b.date));
 
       // Build report rows with dividers for intermediate records
       const rows: ReportRelease[] = [];
-
-      // Group releases by which "record window" they fall in
-      // Windows: [selected_record_date .. next_newer_record_date), [next_newer .. next_next), ..., [latest .. today]
-      // We insert divider rows when we cross into a new record window
-
-      // Build sorted boundary dates (from oldest to newest)
       const boundaries = [rec.created_at, ...newerRecords.map(r => r.date).reverse()];
-
       let boundaryIdx = 0;
-      
-      // Group ORDER and ADD releases by order_code
-      const orderReleaseMap = new Map<number, { order: TimelineEvent | null; additional: TimelineEvent[] }>();
+
+      // Group ORDER and ADD releases by order_code. Multiple ORDER rows must be
+      // SUMMED, not overwritten (the old map.order = rel dropped 0.01 rows).
+      const orderReleaseMap = new Map<number, { orders: TimelineEvent[]; additional: TimelineEvent[] }>();
       const otherReleases: TimelineEvent[] = [];
-      
+
       for (const rel of releases) {
         if ((rel.reason === 'ORDER' || rel.reason === 'ADD') && rel.order_code) {
           if (!orderReleaseMap.has(rel.order_code)) {
-            orderReleaseMap.set(rel.order_code, { order: null, additional: [] });
+            orderReleaseMap.set(rel.order_code, { orders: [], additional: [] });
           }
           const group = orderReleaseMap.get(rel.order_code)!;
           if (rel.reason === 'ORDER') {
-            group.order = rel;
+            group.orders.push(rel);
           } else {
             group.additional.push(rel);
           }
@@ -236,32 +269,33 @@ export const GenerateExcelSidebar = ({ isOpen, onClose, telegramUsername }: Prop
           otherReleases.push(rel);
         }
       }
-      
-      // Merge grouped releases back into chronological order
-      const mergedReleases: Array<{ date: string; releases: TimelineEvent[] }> = [];
-      
-      // Add order groups
-      for (const [orderCode, group] of orderReleaseMap) {
-        const allInGroup = [group.order, ...group.additional].filter(Boolean) as TimelineEvent[];
+
+      type MergedRow = { date: string; releases: TimelineEvent[]; transfer?: TimelineEvent };
+      const mergedRows: MergedRow[] = [];
+
+      for (const transfer of outgoingTransfers) {
+        mergedRows.push({ date: transfer.date, releases: [], transfer });
+      }
+
+      for (const group of orderReleaseMap.values()) {
+        const allInGroup = [...group.orders, ...group.additional];
         if (allInGroup.length > 0) {
-          // Use the earliest date in the group
-          const earliestDate = allInGroup.reduce((min, r) => r.date < min ? r.date : min, allInGroup[0].date);
-          mergedReleases.push({ date: earliestDate, releases: allInGroup });
+          const earliestDate = allInGroup.reduce(
+            (min, r) => (r.date < min ? r.date : min),
+            allInGroup[0].date
+          );
+          mergedRows.push({ date: earliestDate, releases: allInGroup });
         }
       }
-      
-      // Add other releases
+
       for (const rel of otherReleases) {
-        mergedReleases.push({ date: rel.date, releases: [rel] });
+        mergedRows.push({ date: rel.date, releases: [rel] });
       }
-      
-      // Sort by date
-      mergedReleases.sort((a, b) => a.date.localeCompare(b.date));
-      
-      // Build rows with dividers
-      for (const { date, releases: relGroup } of mergedReleases) {
-        // Check if we've crossed into a new record window
-        while (boundaryIdx + 1 < boundaries.length && date >= boundaries[boundaryIdx + 1]) {
+
+      mergedRows.sort((a, b) => a.date.localeCompare(b.date));
+
+      for (const item of mergedRows) {
+        while (boundaryIdx + 1 < boundaries.length && item.date >= boundaries[boundaryIdx + 1]) {
           boundaryIdx++;
           const divRec = newerRecords[newerRecords.length - boundaryIdx];
           if (divRec) {
@@ -276,23 +310,36 @@ export const GenerateExcelSidebar = ({ isOpen, onClose, telegramUsername }: Prop
           }
         }
 
-        // If this is an order group with ORDER + ADD releases
-        if (relGroup.length > 1 && relGroup.some(r => r.reason === 'ORDER')) {
-          const orderRel = relGroup.find(r => r.reason === 'ORDER');
-          const addRels = relGroup.filter(r => r.reason === 'ADD');
-          const totalAdditional = addRels.reduce((sum, r) => sum + r.amount, 0);
-          
+        if (item.transfer) {
+          const transfer = item.transfer;
           rows.push({
-            date: orderRel?.date ?? date,
+            date: transfer.date,
+            reason: 'TRANSFER',
+            reason_display: 'Transfer Out',
+            amount: transfer.amount,
+            from_inventory_name: transfer.from_inventory_name ?? null,
+            to_inventory_name: transfer.to_inventory_name ?? null,
+          });
+          continue;
+        }
+
+        const relGroup = item.releases;
+        const orderRels = relGroup.filter((r) => r.reason === 'ORDER');
+        const addRels = relGroup.filter((r) => r.reason === 'ADD');
+
+        if (orderRels.length > 0) {
+          const totalOrder = orderRels.reduce((sum, r) => sum + r.amount, 0);
+          const totalAdditional = addRels.reduce((sum, r) => sum + r.amount, 0);
+          rows.push({
+            date: orderRels[0].date,
             reason: 'ORDER',
-            reason_display: orderRel?.reason_display ?? 'Order',
-            amount: orderRel?.amount ?? 0,
-            order_code: orderRel?.order_code,
-            order_name: orderRel?.order_name ?? null,
+            reason_display: orderRels[0].reason_display ?? 'Order',
+            amount: totalOrder,
+            order_code: orderRels[0].order_code,
+            order_name: orderRels[0].order_name ?? null,
             additional_amount: totalAdditional > 0 ? totalAdditional : undefined,
           });
         } else {
-          // Single release or non-order releases
           for (const rel of relGroup) {
             rows.push({
               date: rel.date,
@@ -333,7 +380,14 @@ export const GenerateExcelSidebar = ({ isOpen, onClose, telegramUsername }: Prop
           created_by: selectedRecord.created_by,
           source: selectedRecord.source,
           purchase_id: selectedRecord.purchase_id,
+          inventory_id: selectedRecord.inventory_id,
           inventory_name: selectedRecord.inventory_name,
+        },
+        summary: {
+          totalTransferredOut,
+          totalReleased,
+          totalAdditional,
+          closing: closingAmount,
         },
         rows: reportRows,
       });
@@ -367,9 +421,22 @@ export const GenerateExcelSidebar = ({ isOpen, onClose, telegramUsername }: Prop
     }
   };
 
-  const totalReleased = reportRows
-    .filter(r => !r.isDivider)
+  const totalTransferredOut = reportRows
+    .filter((r) => !r.isDivider && r.reason === 'TRANSFER')
     .reduce((s, r) => s + r.amount, 0);
+
+  const totalReleased = reportRows
+    .filter((r) => !r.isDivider && r.reason !== 'TRANSFER')
+    .reduce((s, r) => s + r.amount, 0);
+
+  const totalAdditional = reportRows.reduce(
+    (sum, r) => sum + (r.additional_amount || 0),
+    0
+  );
+
+  const closingAmount = selectedRecord
+    ? selectedRecord.first_amount - totalTransferredOut - totalReleased
+    : 0;
 
   if (!isOpen) return null;
 
@@ -554,8 +621,18 @@ export const GenerateExcelSidebar = ({ isOpen, onClose, telegramUsername }: Prop
                   </span>
                 </div>
                 <div className="flex justify-between">
+                  <span className="text-gray-600 dark:text-slate-400">Transferred out:</span>
+                  <span className="font-semibold text-amber-600 dark:text-amber-400">{fmtAmt(totalTransferredOut, selectedMat.type)}</span>
+                </div>
+                <div className="flex justify-between">
                   <span className="text-gray-600 dark:text-slate-400">Total released:</span>
                   <span className="font-semibold text-red-600 dark:text-red-400">{fmtAmt(totalReleased, selectedMat.type)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-600 dark:text-slate-400">Closing:</span>
+                  <span className={`font-semibold ${closingAmount === 0 ? 'text-green-600 dark:text-green-400' : 'text-orange-600 dark:text-orange-400'}`}>
+                    {fmtAmt(closingAmount, selectedMat.type)}
+                  </span>
                 </div>
               </div>
 
@@ -601,6 +678,7 @@ export const GenerateExcelSidebar = ({ isOpen, onClose, telegramUsername }: Prop
                             MAINTENANCE: 'text-orange-700 dark:text-orange-400',
                             WAST: 'text-red-700 dark:text-red-400',
                             ADJ: 'text-yellow-700 dark:text-yellow-400',
+                            TRANSFER: 'text-amber-700 dark:text-amber-400',
                           };
                           return (
                             <tr key={i} className={isEven ? 'bg-white dark:bg-slate-800' : 'bg-gray-50 dark:bg-slate-800/50'}>
@@ -609,14 +687,18 @@ export const GenerateExcelSidebar = ({ isOpen, onClose, telegramUsername }: Prop
                                 {row.reason_display}
                               </td>
                               <td className="px-3 py-3 text-gray-700 dark:text-slate-300 whitespace-nowrap">
-                                {row.reason === 'ORDER' || row.reason === 'ADD'
-                                  ? (row.order_code ? `ORD-${row.order_code}` : '—')
-                                  : row.reason === 'SALE'
-                                    ? (row.sale_id ? `SALE-${row.sale_id}` : '—')
-                                    : '—'}
+                                {row.reason === 'TRANSFER'
+                                  ? 'TRANSFER'
+                                  : row.reason === 'ORDER' || row.reason === 'ADD'
+                                    ? (row.order_code ? `ORD-${row.order_code}` : '—')
+                                    : row.reason === 'SALE'
+                                      ? (row.sale_id ? `SALE-${row.sale_id}` : '—')
+                                      : '—'}
                               </td>
-                              <td className="px-3 py-3 text-gray-700 dark:text-slate-300 max-w-[120px] truncate">
-                                {row.order_name || row.customer_name || '—'}
+                              <td className="px-3 py-3 text-gray-700 dark:text-slate-300 max-w-[160px] truncate">
+                                {row.reason === 'TRANSFER'
+                                  ? `${row.from_inventory_name || '—'} → ${row.to_inventory_name || '—'}`
+                                  : row.order_name || row.customer_name || '—'}
                               </td>
                               <td className="px-3 py-3 text-right font-semibold text-gray-900 dark:text-slate-100 whitespace-nowrap">
                                 {fmtAmt(row.amount, selectedMat.type)}
@@ -632,9 +714,7 @@ export const GenerateExcelSidebar = ({ isOpen, onClose, telegramUsername }: Prop
                           <td colSpan={4} className="px-3 py-3">TOTAL</td>
                           <td className="px-3 py-3 text-right">{fmtAmt(totalReleased, selectedMat.type)}</td>
                           <td className="px-3 py-3 text-right">
-                            {reportRows.reduce((sum, r) => sum + (r.additional_amount || 0), 0) > 0
-                              ? fmtAmt(reportRows.reduce((sum, r) => sum + (r.additional_amount || 0), 0), selectedMat.type)
-                              : '—'}
+                            {totalAdditional > 0 ? fmtAmt(totalAdditional, selectedMat.type) : '—'}
                           </td>
                         </tr>
                       </tbody>

@@ -2,6 +2,7 @@
 import { useState, useEffect } from "react";
 import { X, Package, AlertCircle, CheckCircle, Camera } from "lucide-react";
 import api from "@/api";
+import { isPieceMaterial, quantityStep, quantityMin, isWholeNumber } from "@/utils/quantity";
 
 interface Material {
   id: number;
@@ -144,6 +145,11 @@ export const ReleaseOverlay = ({
         if (!item.amount || parseFloat(item.amount) <= 0) {
           throw new Error(
             `Please enter a valid amount for ${item.material_name}`
+          );
+        }
+        if (isPieceMaterial(item.material_type) && !isWholeNumber(item.amount)) {
+          throw new Error(
+            `${item.material_name} is a piece material. Enter a whole number (1, 2, 3, ...).`
           );
         }
       }
@@ -340,13 +346,14 @@ export const ReleaseOverlay = ({
                         <div className="flex items-center space-x-2">
                           <input
                             type="number"
-                            step="0.001"
-                            min="0.001"
+                            step={quantityStep(item.material_type)}
+                            min={quantityMin(item.material_type)}
+                            inputMode={isPieceMaterial(item.material_type) ? "numeric" : "decimal"}
                             value={item.amount}
                             onChange={(e) =>
                               handleAmountChange(item.bom_id, e.target.value)
                             }
-                            placeholder="0.000"
+                            placeholder={isPieceMaterial(item.material_type) ? "1" : "0.00"}
                             className="w-24 px-3 py-2 border border-gray-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-zinc-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                           />
                           <span className="text-sm text-gray-500 dark:text-gray-400 w-16">

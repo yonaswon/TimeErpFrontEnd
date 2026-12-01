@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import api from "@/api";
 import { X, Package, AlertCircle, PlusCircle } from "lucide-react";
+import { isPieceMaterial, isWholeNumber } from "@/utils/quantity";
 
 interface Material {
     id: number;
@@ -84,6 +85,11 @@ const AddBomOverlay: React.FC<AddBomOverlayProps> = ({ orderId, isOpen, onClose,
             } else {
                 if (!amount) {
                     setError("Amount is required.");
+                    setLoading(false);
+                    return;
+                }
+                if (isPieceMaterial(selectedMaterial?.type) && !isWholeNumber(amount)) {
+                    setError("Piece materials must be whole numbers.");
                     setLoading(false);
                     return;
                 }

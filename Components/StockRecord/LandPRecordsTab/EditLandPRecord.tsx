@@ -17,8 +17,6 @@ export default function EditLandPRecord({ record, materials, inventories, onClos
         material: record.material,
         inventory: record.inventory,
         price: record.price,
-        first_amount: record.first_amount,
-        current_amount: record.current_amount,
         is_active: record.is_active,
     });
     const [saving, setSaving] = useState(false);
@@ -29,11 +27,7 @@ export default function EditLandPRecord({ record, materials, inventories, onClos
             setSaving(true);
             setError(null);
             await api.patch(`/landp-records/${record.id}/`, {
-                material: form.material,
-                inventory: form.inventory,
                 price: form.price,
-                first_amount: form.first_amount,
-                current_amount: form.current_amount,
                 is_active: form.is_active,
             });
             onUpdated();
@@ -80,8 +74,8 @@ export default function EditLandPRecord({ record, materials, inventories, onClos
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Material</label>
                         <select
                             value={form.material}
-                            onChange={(e) => setForm({ ...form, material: parseInt(e.target.value) })}
-                            className="w-full px-3 py-2.5 border border-gray-200 dark:border-zinc-700 rounded-lg bg-gray-50 dark:bg-zinc-900 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            disabled
+                            className="w-full px-3 py-2.5 border border-gray-200 dark:border-zinc-700 rounded-lg bg-gray-100 dark:bg-zinc-900 text-sm text-gray-500 dark:text-gray-400"
                         >
                             {materials.map(m => (
                                 <option key={m.id} value={m.id}>{m.name}</option>
@@ -94,8 +88,8 @@ export default function EditLandPRecord({ record, materials, inventories, onClos
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Inventory</label>
                         <select
                             value={form.inventory}
-                            onChange={(e) => setForm({ ...form, inventory: parseInt(e.target.value) })}
-                            className="w-full px-3 py-2.5 border border-gray-200 dark:border-zinc-700 rounded-lg bg-gray-50 dark:bg-zinc-900 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            disabled
+                            className="w-full px-3 py-2.5 border border-gray-200 dark:border-zinc-700 rounded-lg bg-gray-100 dark:bg-zinc-900 text-sm text-gray-500 dark:text-gray-400"
                         >
                             {inventories.map(i => (
                                 <option key={i.id} value={i.id}>{i.name}</option>
@@ -115,28 +109,9 @@ export default function EditLandPRecord({ record, materials, inventories, onClos
                         />
                     </div>
 
-                    {/* First Amount */}
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">First Amount</label>
-                        <input
-                            type="number"
-                            step="0.01"
-                            value={form.first_amount}
-                            onChange={(e) => setForm({ ...form, first_amount: e.target.value })}
-                            className="w-full px-3 py-2.5 border border-gray-200 dark:border-zinc-700 rounded-lg bg-gray-50 dark:bg-zinc-900 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                        />
-                    </div>
-
-                    {/* Current Amount */}
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Current Amount</label>
-                        <input
-                            type="number"
-                            step="0.01"
-                            value={form.current_amount}
-                            onChange={(e) => setForm({ ...form, current_amount: e.target.value })}
-                            className="w-full px-3 py-2.5 border border-gray-200 dark:border-zinc-700 rounded-lg bg-gray-50 dark:bg-zinc-900 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                        />
+                    <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
+                        Quantities are connected to releases and transfers and cannot be edited here.
+                        Use a release edit or a stock adjustment to change stock.
                     </div>
 
                     {/* Active Toggle */}
