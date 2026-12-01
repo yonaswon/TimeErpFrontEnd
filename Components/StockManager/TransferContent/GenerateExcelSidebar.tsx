@@ -434,8 +434,10 @@ export const GenerateExcelSidebar = ({ isOpen, onClose, telegramUsername }: Prop
     0
   );
 
+  // Transfers move the lot to a personal inventory; releases consume it.
+  // Do not subtract both, or the same stock is counted twice.
   const closingAmount = selectedRecord
-    ? selectedRecord.first_amount - totalTransferredOut - totalReleased
+    ? selectedRecord.first_amount - totalReleased
     : 0;
 
   if (!isOpen) return null;
