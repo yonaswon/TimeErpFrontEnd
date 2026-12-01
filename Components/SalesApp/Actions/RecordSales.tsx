@@ -2,6 +2,7 @@
 import { useState, useEffect } from "react";
 import { X, Plus, Trash2, Loader2, Search } from "lucide-react";
 import api from "../../../api";
+import { isPieceMaterial, quantityStep, quantityMin } from "../../../utils/quantity";
 
 interface Material {
   id: number;
@@ -454,14 +455,16 @@ const RecordSales = ({ onClose }: RecordSalesProps) => {
                     </label>
                     <input
                       type="number"
-                      step="0.001"
+                      step={quantityStep(material.material_type)}
+                      min={quantityMin(material.material_type)}
+                      inputMode={isPieceMaterial(material.material_type) ? "numeric" : "decimal"}
                       required
                       value={material.amount}
                       onChange={(e) =>
                         updateMaterialAmount(index, e.target.value)
                       }
                       className="w-full px-2 py-1 border border-gray-300 dark:border-zinc-600 rounded bg-white dark:bg-zinc-700 text-gray-900 dark:text-white text-sm"
-                      placeholder="Enter amount"
+                      placeholder={isPieceMaterial(material.material_type) ? "1" : "Enter amount"}
                     />
                   </div>
 

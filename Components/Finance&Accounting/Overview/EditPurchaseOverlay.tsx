@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react'
 import { X, Plus, Trash2, AlertCircle, CheckCircle, Loader2 } from 'lucide-react'
 import api from '@/api'
+import { isPieceMaterial, quantityStep, quantityMin } from '@/utils/quantity'
 import { Purchase } from '@/types/finance'
 
 interface MaterialRow {
@@ -195,7 +196,11 @@ export const EditPurchaseOverlay = ({ purchase, onClose, onSuccess }: Props) => 
                     </select>
                   </div>
                   <div className="col-span-2">
-                    <input type="number" min="0.01" step="0.01" value={row.amount}
+                    <input type="number"
+                      min={quantityMin(materials.find(m => m.id === row.materialId)?.type)}
+                      step={quantityStep(materials.find(m => m.id === row.materialId)?.type)}
+                      inputMode={isPieceMaterial(materials.find(m => m.id === row.materialId)?.type) ? 'numeric' : 'decimal'}
+                      value={row.amount}
                       onChange={e => updateRow(row.id, { amount: parseFloat(e.target.value) || 0 })}
                       className="w-full px-2 py-1.5 text-xs border border-gray-200 dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500"
                       disabled={submitting} />
