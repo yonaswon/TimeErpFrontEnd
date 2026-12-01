@@ -1,65 +1,25 @@
 'use client';
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   X, FileSpreadsheet, Package, ChevronRight, Loader2,
-  ShoppingCart, Database, Download, AlertCircle, CheckCircle2,
+  Download, AlertCircle, CheckCircle2, Calendar, Boxes,
 } from 'lucide-react';
 import api from '@/api';
+import { formatQuantity } from '@/utils/quantity';
 
 // ── Types ────────────────────────────────────────────────────────────────────
-interface ReportRelease {
-  date: string;
-  reason: string;
-  reason_display: string;
-  amount: number;
-  order_code?: number;
-  order_name?: string | null;
-  additional_amount?: number;
-  sale_id?: number;
-  customer_name?: string | null;
-  from_inventory_name?: string | null;
-  to_inventory_name?: string | null;
-  isDivider?: boolean;
-  dividerLabel?: string;
-}
-
 interface Material {
   id: number;
   name: string;
-  type: 'L' | 'P';
+  type: 'L' | 'A' | 'P';
   code_name: string | null;
   available: string;
 }
 
-interface TimelineEvent {
-  type: 'record' | 'transfer' | 'release';
-  source?: string;
-  date: string;
-  amount: number;
-  current_amount?: number;
-  is_active?: boolean;
-  price?: number;
-  inventory_id?: number;
-  inventory_name?: string;
-  from_inventory_id?: number;
-  from_inventory_name?: string;
-  to_inventory_id?: number;
-  to_inventory_name?: string;
-  created_by?: string | null;
-  purchase_id?: number | null;
-  record_id?: number;
-  release_id?: number;
-  reason?: string;
-  reason_display?: string;
-  order_code?: number;
-  order_name?: string | null;
-  released_by?: string | null;
-  confirmed?: boolean;
-}
-
-interface UsageData {
-  material: { id: number; name: string; type_code: string };
-  timeline: TimelineEvent[];
+interface InventoryOption {
+  id: number;
+  name: string;
+  type: string;
 }
 
 interface LandPRecord {
@@ -75,14 +35,96 @@ interface LandPRecord {
   inventory_name: string;
 }
 
+interface TimelineEvent {
+  type: 'record' | 'transfer' | 'release';
+  source?: string;
+  date: string;
+  amount: number;
+  current_amount?: number;
+  inventory_id?: number;
+  inventory_name?: string;
+  created_by?: string | null;
+  purchase_id?: number | null;
+  record_id?: number;
+}
+
+interface ReportRow {
+  date: string;
+  type: string;
+  type_label: string;
+  direction: 'in' | 'out';
+  reference: string;
+  label: string;
+  order_code: number | null;
+  order_name: string | null;
+  inventory_id: number;
+  inventory_name: string;
+  quantity: number;
+  available_after: number;
+  release_id: number | null;
+  purchase_id: number | null;
+  notes: string;
+}
+
+interface ReportSummary {
+  opening: number;
+  purchases: number;
+  manual_additions: number;
+  releases: number;
+  adjustments: number;
+  transfer_in: number;
+  transfer_out: number;
+  closing: number;
+  difference: number;
+  balanced: boolean;
+}
+
+interface ReportData {
+  material: {
+    id: number;
+    name: string;
+    type: string;
+    unit: string;
+  };
+  scope: {
+    mode: 'record' | 'date';
+    record_id: number | null;
+    record_created_at: string | null;
+    date_from: string;
+    date_to: string;
+    inventory_id: number | null;
+    inventory_ids: number[];
+    inventory_names: { id: number; name: string }[];
+  };
+  summary: ReportSummary;
+  hidden_transfers: {
+    count: number;
+    transfer_in: number;
+    transfer_out: number;
+    note: string;
+  };
+  rows: ReportRow[];
+}
+
+type ReportBasis = 'record' | 'date';
+
 // ── Helpers ──────────────────────────────────────────────────────────────────
 function fmtDate(iso: string) {
-  return new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  if (!iso) return '';
+  return new Date(iso).toLocaleDateString('en-GB', {
+    day: '2-digit', month: 'short', year: 'numeric',
+  });
 }
 function fmtAmt(n: number, type: string) {
-  return type === 'L'
-    ? `${n.toLocaleString('en-US', { maximumFractionDigits: 2 })} m`
-    : `${n.toLocaleString('en-US', { maximumFractionDigits: 0 })} pcs`;
+  return type === 'P'
+    ? `${Math.round(n).toLocaleString('en-US')} pcs`
+    : `${n.toLocaleString('en-US', { maximumFractionDigits: 2 })} m`;
+}
+
+function fmtCell(n: number, type: string) {
+  return type === 'P'
+    ? Math.round(n).toLocaleString('en-US')
+    : n.toLocaleString('en-US', { maximumFractionDigits: 2 });
 }
 
 // ── Step indicator ───────────────────────────────────────────────────────────
@@ -109,31 +151,49 @@ interface Props {
 export const GenerateExcelSidebar = ({ isOpen, onClose, telegramUsername }: Props) => {
   const [step, setStep] = useState<1 | 2 | 3>(1);
 
-  // Step 1 — materials
+  // Step 1
   const [materials, setMaterials] = useState<Material[]>([]);
   const [matsLoading, setMatsLoading] = useState(false);
   const [selectedMat, setSelectedMat] = useState<Material | null>(null);
 
-  // Step 2 — records
+  // Step 2
+  const [basis, setBasis] = useState<ReportBasis>('record');
   const [records, setRecords] = useState<LandPRecord[]>([]);
   const [recLoading, setRecLoading] = useState(false);
   const [selectedRecord, setSelectedRecord] = useState<LandPRecord | null>(null);
+  const [inventories, setInventories] = useState<InventoryOption[]>([]);
+  const [inventoryFilter, setInventoryFilter] = useState('all');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [toNow, setToNow] = useState(true);
 
-  // Step 3 — report preview + download
-  const [reportRows, setReportRows] = useState<ReportRelease[]>([]);
+  // Step 3
+  const [report, setReport] = useState<ReportData | null>(null);
   const [reportLoading, setReportLoading] = useState(false);
-  const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(200);
 
-  // Load materials on open
+  const today = new Date().toISOString().slice(0, 10);
+  const firstOfMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1)
+    .toISOString()
+    .slice(0, 10);
+
   useEffect(() => {
     if (!isOpen) return;
     setStep(1);
     setSelectedMat(null);
     setSelectedRecord(null);
-    setReportRows([]);
+    setReport(null);
     setError(null);
+    setBasis('record');
+    setDateFrom(firstOfMonth);
+    setDateTo(today);
+    setToNow(true);
+    setInventoryFilter('all');
     loadMaterials();
+    loadInventories();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
   const loadMaterials = async () => {
@@ -153,252 +213,122 @@ export const GenerateExcelSidebar = ({ isOpen, onClose, telegramUsername }: Prop
     }
   };
 
+  const loadInventories = async () => {
+    try {
+      const res = await api.get('/inventories/');
+      setInventories(res.data.results || res.data);
+    } catch {
+      // The date-range mode still works with "All inventories".
+      setInventories([]);
+    }
+  };
+
   const selectMaterial = async (mat: Material) => {
     setSelectedMat(mat);
     setSelectedRecord(null);
-    setReportRows([]);
+    setReport(null);
     setError(null);
     setStep(2);
-    try {
+    setBasis('record');
+    if (mat.type === 'P' || mat.type === 'L') {
       setRecLoading(true);
-      const res = await api.get<UsageData>(`/material-usage-progress/${mat.id}/`);
-      // Extract only purchase + default records (not transfer-created), sorted latest first
-      const recs: LandPRecord[] = res.data.timeline
-        .filter(e => e.type === 'record' && (e.source === 'purchased' || e.source === 'default'))
-        .map(e => ({
-          id: e.record_id!,
-          first_amount: e.amount,
-          current_amount: e.current_amount ?? 0,
-          price: e.price ?? 0,
-          created_at: e.date,
-          created_by: e.created_by ?? null,
-          source: e.source as 'purchased' | 'default',
-          purchase_id: e.purchase_id ?? null,
-          inventory_id: e.inventory_id ?? 0,
-          inventory_name: e.inventory_name ?? '',
-        }));
-      setRecords(recs);
-    } catch {
-      setError('Failed to load records');
-    } finally {
-      setRecLoading(false);
+      try {
+        const res = await api.get(`/material-usage-progress/${mat.id}/`);
+        const recs: LandPRecord[] = (res.data.timeline || [])
+          .filter((e: TimelineEvent) => e.type === 'record' && (e.source === 'purchased' || e.source === 'default'))
+          .map((e: TimelineEvent) => ({
+            id: e.record_id!,
+            first_amount: e.amount,
+            current_amount: e.current_amount ?? 0,
+            price: 0,
+            created_at: e.date,
+            created_by: e.created_by ?? null,
+            source: e.source as 'purchased' | 'default',
+            purchase_id: e.purchase_id ?? null,
+            inventory_id: e.inventory_id ?? 0,
+            inventory_name: e.inventory_name ?? '',
+          }))
+          .sort((a: LandPRecord, b: LandPRecord) => b.created_at.localeCompare(a.created_at));
+        setRecords(recs);
+      } catch {
+        setError('Failed to load stock records');
+      } finally {
+        setRecLoading(false);
+      }
     }
   };
 
-  const selectRecord = async (rec: LandPRecord) => {
+  const fetchReport = useCallback(async (opts?: { record?: LandPRecord; nextBasis?: ReportBasis }) => {
     if (!selectedMat) return;
-    setSelectedRecord(rec);
+    const nextBasis = opts?.nextBasis ?? basis;
+    const record = opts?.record ?? selectedRecord;
+
+    if (nextBasis === 'record' && !record) {
+      setError('Select a purchase or manual addition first.');
+      return;
+    }
+    if (nextBasis === 'date') {
+      if (!dateFrom) {
+        setError('Choose a from date.');
+        return;
+      }
+      if (!toNow && !dateTo) {
+        setError('Choose a to date or select “To now”.');
+        return;
+      }
+      if (!toNow && dateTo < dateFrom) {
+        setError('The to date cannot be before the from date.');
+        return;
+      }
+    }
+
+    setReportLoading(true);
     setError(null);
-    setStep(3);
     try {
-      setReportLoading(true);
-      // Fetch full timeline for this material
-      const res = await api.get<UsageData>(`/material-usage-progress/${selectedMat.id}/`);
-      const timeline = res.data.timeline;
-
-      // All records sorted latest first (same as records list)
-      const allRecords = timeline
-        .filter(e => e.type === 'record' && (e.source === 'purchased' || e.source === 'default'))
-        .sort((a, b) => b.date.localeCompare(a.date));
-
-      const selectedIdx = allRecords.findIndex(r => r.record_id === rec.id);
-      const isLatest = selectedIdx === 0;
-
-      // Records between selected and latest (exclusive of selected, inclusive of newer ones)
-      const newerRecords = allRecords.slice(0, selectedIdx); // records newer than selected
-
-      const fromDate = rec.created_at;
-
-      // Follow the selected stock lot: transfers out of its inventory, then
-      // releases from those destination inventories. Do not include releases
-      // from unrelated inventories.
-      const outgoingTransfers = timeline
-        .filter(
-          (e) =>
-            e.type === 'transfer' &&
-            e.date >= fromDate &&
-            e.from_inventory_id === rec.inventory_id
-        )
-        .sort((a, b) => a.date.localeCompare(b.date));
-
-      const destinationFirstDate = new Map<number, string>();
-      for (const transfer of outgoingTransfers) {
-        const destination = transfer.to_inventory_id;
-        if (destination === undefined) continue;
-        const previous = destinationFirstDate.get(destination);
-        if (!previous || transfer.date < previous) {
-          destinationFirstDate.set(destination, transfer.date);
-        }
+      const params: Record<string, string> = { mode: nextBasis };
+      if (nextBasis === 'record') {
+        params.record_id = String(record!.id);
+      } else {
+        params.date_from = dateFrom;
+        if (!toNow && dateTo) params.date_to = dateTo;
+        if (inventoryFilter !== 'all') params.inventory = inventoryFilter;
       }
-
-      const scopeInventoryIds = new Set<number>([rec.inventory_id]);
-      destinationFirstDate.forEach((_date, inventoryId) => scopeInventoryIds.add(inventoryId));
-
-      const releases = timeline
-        .filter((e) => {
-          if (e.type !== 'release' || e.date < fromDate) return false;
-          if (!scopeInventoryIds.has(e.inventory_id ?? -1)) return false;
-          if (e.inventory_id === rec.inventory_id) return true;
-          const firstTransfer = destinationFirstDate.get(e.inventory_id ?? -1);
-          return !firstTransfer || e.date >= firstTransfer;
-        })
-        .sort((a, b) => a.date.localeCompare(b.date));
-
-      // Build report rows with dividers for intermediate records
-      const rows: ReportRelease[] = [];
-      const boundaries = [rec.created_at, ...newerRecords.map(r => r.date).reverse()];
-      let boundaryIdx = 0;
-
-      // Group ORDER and ADD releases by order_code. Multiple ORDER rows must be
-      // SUMMED, not overwritten (the old map.order = rel dropped 0.01 rows).
-      const orderReleaseMap = new Map<number, { orders: TimelineEvent[]; additional: TimelineEvent[] }>();
-      const otherReleases: TimelineEvent[] = [];
-
-      for (const rel of releases) {
-        if ((rel.reason === 'ORDER' || rel.reason === 'ADD') && rel.order_code) {
-          if (!orderReleaseMap.has(rel.order_code)) {
-            orderReleaseMap.set(rel.order_code, { orders: [], additional: [] });
-          }
-          const group = orderReleaseMap.get(rel.order_code)!;
-          if (rel.reason === 'ORDER') {
-            group.orders.push(rel);
-          } else {
-            group.additional.push(rel);
-          }
-        } else {
-          otherReleases.push(rel);
-        }
-      }
-
-      type MergedRow = { date: string; releases: TimelineEvent[]; transfer?: TimelineEvent };
-      const mergedRows: MergedRow[] = [];
-
-      for (const transfer of outgoingTransfers) {
-        mergedRows.push({ date: transfer.date, releases: [], transfer });
-      }
-
-      for (const group of orderReleaseMap.values()) {
-        const allInGroup = [...group.orders, ...group.additional];
-        if (allInGroup.length > 0) {
-          const earliestDate = allInGroup.reduce(
-            (min, r) => (r.date < min ? r.date : min),
-            allInGroup[0].date
-          );
-          mergedRows.push({ date: earliestDate, releases: allInGroup });
-        }
-      }
-
-      for (const rel of otherReleases) {
-        mergedRows.push({ date: rel.date, releases: [rel] });
-      }
-
-      mergedRows.sort((a, b) => a.date.localeCompare(b.date));
-
-      for (const item of mergedRows) {
-        while (boundaryIdx + 1 < boundaries.length && item.date >= boundaries[boundaryIdx + 1]) {
-          boundaryIdx++;
-          const divRec = newerRecords[newerRecords.length - boundaryIdx];
-          if (divRec) {
-            rows.push({
-              date: divRec.date,
-              reason: '',
-              reason_display: '',
-              amount: 0,
-              isDivider: true,
-              dividerLabel: `New Record: ${fmtAmt(divRec.amount, selectedMat.type)} recorded on ${fmtDate(divRec.date)}${divRec.created_by ? ` by @${divRec.created_by}` : ''}`,
-            });
-          }
-        }
-
-        if (item.transfer) {
-          const transfer = item.transfer;
-          rows.push({
-            date: transfer.date,
-            reason: 'TRANSFER',
-            reason_display: 'Transfer Out',
-            amount: transfer.amount,
-            from_inventory_name: transfer.from_inventory_name ?? null,
-            to_inventory_name: transfer.to_inventory_name ?? null,
-          });
-          continue;
-        }
-
-        const relGroup = item.releases;
-        const orderRels = relGroup.filter((r) => r.reason === 'ORDER');
-        const addRels = relGroup.filter((r) => r.reason === 'ADD');
-
-        if (orderRels.length > 0) {
-          const totalOrder = orderRels.reduce((sum, r) => sum + r.amount, 0);
-          const totalAdditional = addRels.reduce((sum, r) => sum + r.amount, 0);
-          rows.push({
-            date: orderRels[0].date,
-            reason: 'ORDER',
-            reason_display: orderRels[0].reason_display ?? 'Order',
-            amount: totalOrder,
-            order_code: orderRels[0].order_code,
-            order_name: orderRels[0].order_name ?? null,
-            additional_amount: totalAdditional > 0 ? totalAdditional : undefined,
-          });
-        } else {
-          for (const rel of relGroup) {
-            rows.push({
-              date: rel.date,
-              reason: rel.reason ?? '',
-              reason_display: rel.reason_display ?? rel.reason ?? '',
-              amount: rel.amount,
-              order_code: rel.order_code,
-              order_name: rel.order_name ?? null,
-            });
-          }
-        }
-      }
-
-      setReportRows(rows);
-    } catch {
-      setError('Failed to build report');
+      const res = await api.get(`/material-usage-report/${selectedMat.id}/`, { params });
+      setReport(res.data);
+      setVisibleCount(200);
+      setStep(3);
+    } catch (err: any) {
+      setError(err?.response?.data?.error || 'Failed to build report');
     } finally {
       setReportLoading(false);
     }
+  }, [selectedMat, basis, selectedRecord, dateFrom, dateTo, toNow, inventoryFilter]);
+
+  const selectRecord = async (rec: LandPRecord) => {
+    setSelectedRecord(rec);
+    setBasis('record');
+    await fetchReport({ record: rec, nextBasis: 'record' });
   };
 
   const handleDownload = async () => {
-    if (!selectedMat || !selectedRecord) return;
+    if (!selectedMat || !report) return;
     try {
       setDownloading(true);
-      
-      // Send data to backend to generate Excel and get file URL
+      setError(null);
       const response = await api.post('/generate-material-usage-excel/', {
-        materialName: selectedMat.name,
-        materialType: selectedMat.type,
-        recordedBy: telegramUsername ?? selectedRecord.created_by,
-        fromRecord: {
-          id: selectedRecord.id,
-          first_amount: selectedRecord.first_amount,
-          current_amount: selectedRecord.current_amount,
-          price: selectedRecord.price,
-          created_at: selectedRecord.created_at,
-          created_by: selectedRecord.created_by,
-          source: selectedRecord.source,
-          purchase_id: selectedRecord.purchase_id,
-          inventory_id: selectedRecord.inventory_id,
-          inventory_name: selectedRecord.inventory_name,
-        },
-        summary: {
-          totalTransferredOut,
-          totalReleased,
-          totalAdditional,
-          closing: closingAmount,
-        },
-        rows: reportRows,
+        material_id: selectedMat.id,
+        mode: report.scope.mode,
+        record_id: report.scope.record_id,
+        date_from: report.scope.date_from.slice(0, 10),
+        date_to: report.scope.mode === 'date' && !toNow ? report.scope.date_to.slice(0, 10) : '',
+        inventory: inventoryFilter === 'all' ? '' : inventoryFilter,
       });
-      
+
       if (response.data.success && response.data.file_url) {
         const baseUrl = api.defaults.baseURL || '';
-        const fileUrl = response.data.file_url.startsWith('http') 
-          ? response.data.file_url 
+        const fileUrl = response.data.file_url.startsWith('http')
+          ? response.data.file_url
           : `${baseUrl}${response.data.file_url}`;
-        
-        // Use the same download pattern as DXF files
         if (typeof window !== 'undefined' && window.Telegram?.WebApp) {
           window.Telegram.WebApp.openLink(fileUrl);
         } else {
@@ -413,181 +343,82 @@ export const GenerateExcelSidebar = ({ isOpen, onClose, telegramUsername }: Prop
       } else {
         setError('Failed to generate Excel file');
       }
-    } catch (err) {
-      console.error('Download failed:', err);
-      setError('Failed to generate Excel file');
+    } catch (err: any) {
+      setError(err?.response?.data?.error || 'Failed to generate Excel file');
     } finally {
       setDownloading(false);
     }
   };
 
-  const totalTransferredOut = reportRows
-    .filter((r) => !r.isDivider && r.reason === 'TRANSFER')
-    .reduce((s, r) => s + r.amount, 0);
-
-  const totalReleased = reportRows
-    .filter((r) => !r.isDivider && r.reason !== 'TRANSFER')
-    .reduce((s, r) => s + r.amount, 0);
-
-  const totalAdditional = reportRows.reduce(
-    (sum, r) => sum + (r.additional_amount || 0),
-    0
-  );
-
-  // Transfers move the lot to a personal inventory; releases consume it.
-  // Do not subtract both, or the same stock is counted twice.
-  const closingAmount = selectedRecord
-    ? selectedRecord.first_amount - totalReleased
-    : 0;
+  const visibleRows = report?.rows.slice(0, visibleCount) ?? [];
+  const unit = selectedMat?.type === 'P' ? 'pcs' : 'm';
 
   if (!isOpen) return null;
 
   return (
     <>
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-black/60 z-40 transition-opacity"
-        onClick={onClose}
-      />
-
-      {/* Sidebar panel — full screen on mobile */}
-      <div className="fixed inset-0 z-50 flex flex-col bg-gray-50 dark:bg-slate-900 overflow-hidden">
+      <div className="fixed inset-0 bg-black/60 z-40 transition-opacity" onClick={onClose} />
+      <div className="fixed right-0 top-0 h-full w-full max-w-3xl bg-white dark:bg-slate-900 z-50 shadow-2xl flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between px-4 py-4 border-b border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 shrink-0">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200 dark:border-slate-700">
           <div className="flex items-center gap-3">
-            <FileSpreadsheet className="w-6 h-6 text-green-600 dark:text-green-500" />
-            <span className="font-semibold text-gray-900 dark:text-slate-100 text-lg">Excel Report</span>
+            <div className="w-10 h-10 rounded-xl bg-green-100 dark:bg-green-900/30 flex items-center justify-center">
+              <FileSpreadsheet className="w-5 h-5 text-green-600 dark:text-green-400" />
+            </div>
+            <div>
+              <h2 className="text-lg font-bold text-gray-900 dark:text-slate-100">Generate Usage Report</h2>
+              <p className="text-xs text-gray-500 dark:text-slate-400">
+                Releases and inbound additions, with hidden transfer calculations
+              </p>
+            </div>
           </div>
-          <button onClick={onClose} className="p-2 rounded-lg text-gray-500 dark:text-slate-400 hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors">
-            <X size={24} />
+          <button onClick={onClose} className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800">
+            <X className="w-5 h-5 text-gray-500 dark:text-slate-400" />
           </button>
         </div>
 
-        {/* Step indicators */}
-        <div className="flex items-center gap-2 px-4 py-4 border-b border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 shrink-0 overflow-x-auto">
+        {/* Steps */}
+        <div className="px-5 py-3 border-b border-gray-100 dark:border-slate-800 flex items-center gap-4 overflow-x-auto">
           <Step n={1} label="Material" active={step === 1} done={step > 1} />
-          <ChevronRight size={16} className="text-gray-300 dark:text-slate-600 shrink-0" />
-          <Step n={2} label="Record" active={step === 2} done={step > 2} />
-          <ChevronRight size={16} className="text-gray-300 dark:text-slate-600 shrink-0" />
-          <Step n={3} label="Download" active={step === 3} done={false} />
+          <ChevronRight className="w-4 h-4 text-gray-300 shrink-0" />
+          <Step n={2} label="Report basis" active={step === 2} done={step > 2} />
+          <ChevronRight className="w-4 h-4 text-gray-300 shrink-0" />
+          <Step n={3} label="Report" active={step === 3} done={false} />
         </div>
 
-        {/* Error */}
-        {error && (
-          <div className="mx-4 mt-4 flex items-center gap-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl px-4 py-3 text-sm text-red-700 dark:text-red-300 shrink-0">
-            <AlertCircle size={20} />
-            <span>{error}</span>
-          </div>
-        )}
-
-        {/* Scrollable content */}
-        <div className="flex-1 overflow-y-auto px-4 py-4">
-
-          {/* ── STEP 1: Material selection ── */}
-          {step === 1 && (
-            <div className="space-y-4">
-              <p className="text-base text-gray-600 dark:text-slate-400">Choose a material to generate usage report</p>
-              {matsLoading ? (
-                <div className="flex items-center justify-center py-16 gap-3 text-gray-600 dark:text-slate-400">
-                  <Loader2 className="animate-spin w-6 h-6" /> Loading materials...
-                </div>
-              ) : (
-                <>
-                  {(['L', 'P'] as const).map(type => {
-                    const filtered = materials.filter(m => m.type === type);
-                    if (!filtered.length) return null;
-                    return (
-                      <div key={type} className="space-y-3">
-                        <div className="text-sm font-semibold text-gray-500 dark:text-slate-400 px-1">
-                          {type === 'L' ? '📏 Length Materials' : '🔢 Piece Materials'}
-                        </div>
-                        <div className="space-y-2">
-                          {filtered.map(mat => (
-                            <button
-                              key={mat.id}
-                              onClick={() => selectMaterial(mat)}
-                              className="w-full flex items-center justify-between p-4 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-blue-600 dark:hover:border-blue-500 hover:bg-blue-50 dark:hover:bg-slate-700 transition-colors text-left"
-                            >
-                              <div className="flex items-center gap-3 min-w-0">
-                                <Package size={20} className="text-blue-600 dark:text-blue-500 shrink-0" />
-                                <div className="min-w-0">
-                                  <div className="font-medium text-gray-900 dark:text-slate-100 text-base truncate">{mat.name}</div>
-                                  {mat.code_name && <div className="text-sm text-gray-500 dark:text-slate-400 truncate">{mat.code_name}</div>}
-                                </div>
-                              </div>
-                              <div className="text-right shrink-0 ml-3">
-                                <div className="text-xs text-gray-500 dark:text-slate-400">Available</div>
-                                <div className="text-base font-semibold text-green-600 dark:text-green-500 whitespace-nowrap">
-                                  {parseFloat(mat.available).toLocaleString('en-US', { maximumFractionDigits: 2 })}
-                                  {type === 'L' ? ' m' : ''}
-                                </div>
-                              </div>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </>
-              )}
+        <div className="flex-1 overflow-y-auto p-5">
+          {error && (
+            <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-900/20 dark:text-red-300">
+              <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+              <span>{error}</span>
             </div>
           )}
 
-          {/* ── STEP 2: Record selection ── */}
-          {step === 2 && selectedMat && (
-            <div className="space-y-4">
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => { setStep(1); setSelectedMat(null); }}
-                  className="text-sm text-blue-600 dark:text-blue-500 hover:underline font-medium"
-                >← Back</button>
-                <span className="text-base font-semibold text-gray-900 dark:text-slate-100">{selectedMat.name}</span>
-              </div>
-              <p className="text-base text-gray-600 dark:text-slate-400">
-                Select starting record for the report
-              </p>
-              {recLoading ? (
-                <div className="flex items-center justify-center py-16 gap-3 text-gray-600 dark:text-slate-400">
-                  <Loader2 className="animate-spin w-6 h-6" /> Loading records...
-                </div>
-              ) : records.length === 0 ? (
-                <div className="text-center py-16 text-gray-500 dark:text-slate-400">
-                  <Database size={48} className="mx-auto mb-3 opacity-40" />
-                  <p className="text-base">No records found</p>
+          {/* Step 1 — material */}
+          {step === 1 && (
+            <div>
+              <h3 className="text-sm font-semibold text-gray-900 dark:text-slate-100 mb-3">Choose a material</h3>
+              {matsLoading ? (
+                <div className="flex items-center gap-2 text-sm text-gray-500 dark:text-slate-400 py-8">
+                  <Loader2 className="w-4 h-4 animate-spin" /> Loading materials...
                 </div>
               ) : (
-                <div className="space-y-2">
-                  {records.map((rec, idx) => (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {materials.map((mat) => (
                     <button
-                      key={rec.id}
-                      onClick={() => selectRecord(rec)}
-                      className="w-full flex items-start gap-3 p-4 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-blue-600 dark:hover:border-blue-500 hover:bg-blue-50 dark:hover:bg-slate-700 transition-colors text-left"
+                      key={mat.id}
+                      onClick={() => selectMaterial(mat)}
+                      className="text-left rounded-xl border border-gray-200 dark:border-slate-700 p-4 hover:border-green-500 dark:hover:border-green-500 hover:bg-green-50/50 dark:hover:bg-green-900/10 transition-colors"
                     >
-                      <div className={`mt-0.5 p-2 rounded-lg shrink-0 ${rec.source === 'purchased' ? 'bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400' : 'bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-slate-400'}`}>
-                        {rec.source === 'purchased' ? <ShoppingCart size={20} /> : <Database size={20} />}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-gray-900 dark:text-slate-100">{mat.name}</span>
+                        <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300">
+                          {mat.type === 'L' ? 'Length' : 'Piece'}
+                        </span>
                       </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap mb-1">
-                          <span className="font-semibold text-gray-900 dark:text-slate-100 text-base">
-                            {fmtAmt(rec.first_amount, selectedMat.type)}
-                          </span>
-                          {idx === 0 && (
-                            <span className="text-xs px-2 py-0.5 rounded-lg bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 font-semibold">LATEST</span>
-                          )}
-                          <span className={`text-xs px-2 py-0.5 rounded-lg font-semibold ${rec.source === 'purchased' ? 'bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300' : 'bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-slate-300'}`}>
-                            {rec.source === 'purchased' ? 'Purchase' : 'Manual'}
-                          </span>
-                        </div>
-                        <div className="text-sm text-gray-600 dark:text-slate-400">
-                          {fmtDate(rec.created_at)}
-                          {rec.created_by && ` · @${rec.created_by}`}
-                          {rec.purchase_id && ` · PO #${rec.purchase_id}`}
-                        </div>
-                        <div className="text-sm text-gray-500 dark:text-slate-500 mt-1">
-                          {rec.inventory_name} · Remaining: {fmtAmt(rec.current_amount, selectedMat.type)}
-                        </div>
+                      <div className="mt-1 text-xs text-gray-500 dark:text-slate-400">
+                        {mat.code_name || '—'} · Available: {formatQuantity(mat.available, mat.type)}
                       </div>
-                      <ChevronRight size={20} className="text-gray-300 dark:text-slate-600 shrink-0 mt-1" />
                     </button>
                   ))}
                 </div>
@@ -595,148 +426,246 @@ export const GenerateExcelSidebar = ({ isOpen, onClose, telegramUsername }: Prop
             </div>
           )}
 
-          {/* ── STEP 3: Report preview ── */}
-          {step === 3 && selectedMat && selectedRecord && (
-            <div className="space-y-4">
-              <div className="flex items-center gap-2">
+          {/* Step 2 — basis */}
+          {step === 2 && selectedMat && (
+            <div>
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <div className="text-sm font-semibold text-gray-900 dark:text-slate-100">{selectedMat.name}</div>
+                  <div className="text-xs text-gray-500 dark:text-slate-400">
+                    Available: {formatQuantity(selectedMat.available, selectedMat.type)}
+                  </div>
+                </div>
                 <button
-                  onClick={() => { setStep(2); setSelectedRecord(null); setReportRows([]); }}
-                  className="text-sm text-blue-600 dark:text-blue-500 hover:underline font-medium"
-                >← Back</button>
-                <span className="text-base font-semibold text-gray-900 dark:text-slate-100">{selectedMat.name}</span>
+                  onClick={() => { setStep(1); setSelectedMat(null); setReport(null); }}
+                  className="text-sm text-blue-600 dark:text-blue-400 hover:underline"
+                >
+                  Change material
+                </button>
               </div>
 
-              {/* Report meta */}
-              <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-xl p-4 text-base space-y-2">
-                <div className="flex justify-between">
-                  <span className="text-gray-600 dark:text-slate-400">From record:</span>
-                  <span className="font-semibold text-gray-900 dark:text-slate-100">{fmtDate(selectedRecord.created_at)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-600 dark:text-slate-400">Initial amount:</span>
-                  <span className="font-semibold text-gray-900 dark:text-slate-100">{fmtAmt(selectedRecord.first_amount, selectedMat.type)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-600 dark:text-slate-400">Recorded by:</span>
-                  <span className="font-semibold text-gray-900 dark:text-slate-100">
-                    {telegramUsername ? `@${telegramUsername}` : selectedRecord.created_by ? `@${selectedRecord.created_by}` : '—'}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-600 dark:text-slate-400">Transferred out:</span>
-                  <span className="font-semibold text-amber-600 dark:text-amber-400">{fmtAmt(totalTransferredOut, selectedMat.type)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-600 dark:text-slate-400">Total released:</span>
-                  <span className="font-semibold text-red-600 dark:text-red-400">{fmtAmt(totalReleased, selectedMat.type)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-600 dark:text-slate-400">Closing:</span>
-                  <span className={`font-semibold ${closingAmount === 0 ? 'text-green-600 dark:text-green-400' : 'text-orange-600 dark:text-orange-400'}`}>
-                    {fmtAmt(closingAmount, selectedMat.type)}
-                  </span>
-                </div>
+              <div className="inline-flex rounded-xl border border-gray-200 dark:border-slate-700 p-1 mb-5">
+                <button
+                  onClick={() => setBasis('record')}
+                  className={`px-4 py-2 rounded-lg text-sm font-medium ${basis === 'record' ? 'bg-blue-600 text-white' : 'text-gray-600 dark:text-slate-300'}`}
+                >
+                  From stock record
+                </button>
+                <button
+                  onClick={() => setBasis('date')}
+                  className={`px-4 py-2 rounded-lg text-sm font-medium ${basis === 'date' ? 'bg-blue-600 text-white' : 'text-gray-600 dark:text-slate-300'}`}
+                >
+                  Date range
+                </button>
               </div>
 
-              {reportLoading ? (
-                <div className="flex items-center justify-center py-16 gap-3 text-gray-600 dark:text-slate-400">
-                  <Loader2 className="animate-spin w-6 h-6" /> Building report...
+              {basis === 'record' && (
+                <div>
+                  <div className="text-xs text-gray-500 dark:text-slate-400 mb-3">
+                    Choose the purchase or manual addition you want to follow. Transfers will be included in availability but hidden from the report list.
+                  </div>
+                  {recLoading ? (
+                    <div className="flex items-center gap-2 text-sm text-gray-500 dark:text-slate-400 py-6">
+                      <Loader2 className="w-4 h-4 animate-spin" /> Loading stock records...
+                    </div>
+                  ) : records.length === 0 ? (
+                    <div className="rounded-xl border border-gray-200 dark:border-slate-700 p-6 text-sm text-gray-500 dark:text-slate-400">
+                      No purchase or manual-addition records found. Use the Date range tab instead.
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {records.map((rec) => (
+                        <button
+                          key={rec.id}
+                          onClick={() => selectRecord(rec)}
+                          className="w-full text-left rounded-xl border border-gray-200 dark:border-slate-700 p-3 hover:border-blue-500 dark:hover:border-blue-500 transition-colors"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-medium text-gray-900 dark:text-slate-100">
+                              {fmtAmt(rec.first_amount, selectedMat.type)} · {fmtDate(rec.created_at)}
+                            </span>
+                            <span className="text-xs text-gray-500 dark:text-slate-400">{rec.inventory_name}</span>
+                          </div>
+                          <div className="text-xs text-gray-500 dark:text-slate-400 mt-1">
+                            {rec.source === 'purchased' ? 'Purchase' : 'Manual addition'}
+                            {rec.created_by ? ` · @${rec.created_by}` : ''}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              ) : reportRows.length === 0 ? (
-                <div className="text-center py-16 text-gray-500 dark:text-slate-400 text-base">
-                  No releases found from this record onwards
+              )}
+
+              {basis === 'date' && (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">From date</label>
+                      <input
+                        type="date"
+                        value={dateFrom}
+                        onChange={(e) => setDateFrom(e.target.value)}
+                        className="w-full h-11 px-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">To date</label>
+                      <input
+                        type="date"
+                        value={dateTo}
+                        disabled={toNow}
+                        onChange={(e) => setDateTo(e.target.value)}
+                        className="w-full h-11 px-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 disabled:opacity-50"
+                      />
+                      <label className="mt-2 inline-flex items-center gap-2 text-sm text-gray-600 dark:text-slate-300">
+                        <input type="checkbox" checked={toNow} onChange={(e) => setToNow(e.target.checked)} />
+                        To now
+                      </label>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Inventory</label>
+                    <select
+                      value={inventoryFilter}
+                      onChange={(e) => setInventoryFilter(e.target.value)}
+                      className="w-full h-11 px-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100"
+                    >
+                      <option value="all">All inventories</option>
+                      {inventories.map((inv) => (
+                        <option key={inv.id} value={String(inv.id)}>{inv.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <button
+                    onClick={() => fetchReport({ nextBasis: 'date' })}
+                    disabled={reportLoading}
+                    className="w-full h-11 rounded-xl bg-blue-600 text-white font-medium hover:bg-blue-700 disabled:opacity-50 flex items-center justify-center gap-2"
+                  >
+                    {reportLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Calendar className="w-4 h-4" />}
+                    Build report
+                  </button>
+                  <p className="text-xs text-gray-500 dark:text-slate-400">
+                    Purchases and manual additions inside the period are included. Transfers are applied to available stock but are not shown as rows.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Step 3 — report */}
+          {step === 3 && report && selectedMat && (
+            <div className="space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="text-sm font-semibold text-gray-900 dark:text-slate-100">{report.material.name}</div>
+                  <div className="text-xs text-gray-500 dark:text-slate-400">
+                    {report.scope.mode === 'record'
+                      ? `From stock record · ${fmtDate(report.scope.date_from)}`
+                      : `Date range · ${fmtDate(report.scope.date_from)} → ${fmtDate(report.scope.date_to)}`}
+                  </div>
+                </div>
+                <button
+                  onClick={() => { setStep(2); setReport(null); }}
+                  className="text-sm text-blue-600 dark:text-blue-400 hover:underline shrink-0"
+                >
+                  Change basis
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {[
+                  ['Opening', report.summary.opening],
+                  ['Purchases', report.summary.purchases],
+                  ['Manual adds', report.summary.manual_additions],
+                  ['Releases', report.summary.releases],
+                  ['Adjustments', report.summary.adjustments],
+                  ['Closing', report.summary.closing],
+                ].map(([label, value]) => (
+                  <div key={label as string} className="rounded-xl bg-gray-50 dark:bg-slate-800 p-3">
+                    <div className="text-[11px] uppercase tracking-wide text-gray-500 dark:text-slate-400">{label}</div>
+                    <div className="text-sm font-semibold text-gray-900 dark:text-slate-100 mt-1">
+                      {fmtAmt(Number(value), selectedMat.type)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className={`rounded-xl p-3 flex items-center justify-between gap-3 ${
+                report.summary.balanced
+                  ? 'bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-300'
+                  : 'bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-300'
+              }`}>
+                <span className="text-sm font-medium">
+                  {report.summary.balanced ? 'Reconciled' : 'Not reconciled'}
+                </span>
+                <span className="text-sm font-bold">
+                  Difference: {fmtAmt(report.summary.difference, selectedMat.type)}
+                </span>
+              </div>
+
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-900/20 dark:text-amber-300">
+                <Boxes className="inline w-3.5 h-3.5 mr-1" />
+                {report.hidden_transfers.count} internal transfer moves
+                ({formatQuantity(report.hidden_transfers.transfer_out, selectedMat.type)} out / {formatQuantity(report.hidden_transfers.transfer_in, selectedMat.type)} in) are included in available balances but hidden from the list.
+              </div>
+
+              {report.rows.length === 0 ? (
+                <div className="text-center py-10 text-sm text-gray-500 dark:text-slate-400">
+                  No releases, purchases or manual additions in this period.
                 </div>
               ) : (
-                <>
-                  {/* Preview table */}
-                  <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-slate-700">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="bg-blue-600 dark:bg-blue-600 text-white">
-                          <th className="px-3 py-3 text-left font-semibold whitespace-nowrap">Date</th>
-                          <th className="px-3 py-3 text-left font-semibold whitespace-nowrap">Type</th>
-                          <th className="px-3 py-3 text-left font-semibold whitespace-nowrap">Order / ID</th>
-                          <th className="px-3 py-3 text-left font-semibold whitespace-nowrap">Name</th>
-                          <th className="px-3 py-3 text-right font-semibold whitespace-nowrap">Amount</th>
-                          <th className="px-3 py-3 text-right font-semibold whitespace-nowrap">Additional</th>
+                <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-slate-700">
+                  <table className="w-full text-sm">
+                    <thead className="bg-gray-50 dark:bg-slate-800">
+                      <tr>
+                        <th className="px-3 py-2 text-left font-semibold whitespace-nowrap">Date</th>
+                        <th className="px-3 py-2 text-left font-semibold whitespace-nowrap">Type</th>
+                        <th className="px-3 py-2 text-left font-semibold whitespace-nowrap">Reference</th>
+                        <th className="px-3 py-2 text-left font-semibold whitespace-nowrap">Name / Client</th>
+                        <th className="px-3 py-2 text-right font-semibold whitespace-nowrap">In ({unit})</th>
+                        <th className="px-3 py-2 text-right font-semibold whitespace-nowrap">Out ({unit})</th>
+                        <th className="px-3 py-2 text-right font-semibold whitespace-nowrap">Available After</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {visibleRows.map((row, idx) => (
+                        <tr key={`${row.date}-${row.reference}-${idx}`} className={idx % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-gray-50 dark:bg-slate-800/50'}>
+                          <td className="px-3 py-2 whitespace-nowrap text-gray-600 dark:text-slate-300">{fmtDate(row.date)}</td>
+                          <td className="px-3 py-2 whitespace-nowrap font-medium text-gray-800 dark:text-slate-200">{row.type_label}</td>
+                          <td className="px-3 py-2 whitespace-nowrap text-gray-600 dark:text-slate-300">{row.reference || '—'}</td>
+                          <td className="px-3 py-2 max-w-[220px] truncate text-gray-600 dark:text-slate-300">{row.order_name || row.label || '—'}</td>
+                          <td className="px-3 py-2 text-right font-semibold text-green-700 dark:text-green-400">{row.direction === 'in' ? fmtCell(row.quantity, selectedMat.type) : '—'}</td>
+                          <td className="px-3 py-2 text-right font-semibold text-red-700 dark:text-red-400">{row.direction === 'out' ? fmtCell(row.quantity, selectedMat.type) : '—'}</td>
+                          <td className="px-3 py-2 text-right font-semibold text-gray-900 dark:text-slate-100">{fmtCell(row.available_after, selectedMat.type)}</td>
                         </tr>
-                      </thead>
-                      <tbody>
-                        {reportRows.map((row, i) => {
-                          if (row.isDivider) {
-                            return (
-                              <tr key={i} className="bg-gray-100 dark:bg-slate-700">
-                                <td colSpan={6} className="px-3 py-3 text-sm font-semibold italic text-gray-700 dark:text-slate-300">
-                                  {row.dividerLabel}
-                                </td>
-                              </tr>
-                            );
-                          }
-                          const isEven = i % 2 === 0;
-                          const reasonColors: Record<string, string> = {
-                            ORDER: 'text-blue-700 dark:text-blue-400',
-                            ADD: 'text-purple-700 dark:text-purple-400',
-                            SALE: 'text-green-700 dark:text-green-400',
-                            MAINTENANCE: 'text-orange-700 dark:text-orange-400',
-                            WAST: 'text-red-700 dark:text-red-400',
-                            ADJ: 'text-yellow-700 dark:text-yellow-400',
-                            TRANSFER: 'text-amber-700 dark:text-amber-400',
-                          };
-                          return (
-                            <tr key={i} className={isEven ? 'bg-white dark:bg-slate-800' : 'bg-gray-50 dark:bg-slate-800/50'}>
-                              <td className="px-3 py-3 text-gray-700 dark:text-slate-300 whitespace-nowrap">{fmtDate(row.date)}</td>
-                              <td className={`px-3 py-3 font-medium whitespace-nowrap ${reasonColors[row.reason] || 'text-gray-700 dark:text-slate-300'}`}>
-                                {row.reason_display}
-                              </td>
-                              <td className="px-3 py-3 text-gray-700 dark:text-slate-300 whitespace-nowrap">
-                                {row.reason === 'TRANSFER'
-                                  ? 'TRANSFER'
-                                  : row.reason === 'ORDER' || row.reason === 'ADD'
-                                    ? (row.order_code ? `ORD-${row.order_code}` : '—')
-                                    : row.reason === 'SALE'
-                                      ? (row.sale_id ? `SALE-${row.sale_id}` : '—')
-                                      : '—'}
-                              </td>
-                              <td className="px-3 py-3 text-gray-700 dark:text-slate-300 max-w-[160px] truncate">
-                                {row.reason === 'TRANSFER'
-                                  ? `${row.from_inventory_name || '—'} → ${row.to_inventory_name || '—'}`
-                                  : row.order_name || row.customer_name || '—'}
-                              </td>
-                              <td className="px-3 py-3 text-right font-semibold text-gray-900 dark:text-slate-100 whitespace-nowrap">
-                                {fmtAmt(row.amount, selectedMat.type)}
-                              </td>
-                              <td className="px-3 py-3 text-right font-semibold text-purple-600 dark:text-purple-400 whitespace-nowrap">
-                                {row.additional_amount ? fmtAmt(row.additional_amount, selectedMat.type) : '—'}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                        {/* Totals */}
-                        <tr className="bg-blue-700 dark:bg-blue-700 text-white font-bold">
-                          <td colSpan={4} className="px-3 py-3">TOTAL</td>
-                          <td className="px-3 py-3 text-right">{fmtAmt(totalReleased, selectedMat.type)}</td>
-                          <td className="px-3 py-3 text-right">
-                            {totalAdditional > 0 ? fmtAmt(totalAdditional, selectedMat.type) : '—'}
-                          </td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
-                </>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {report.rows.length > visibleCount && (
+                <button
+                  onClick={() => setVisibleCount((count) => count + 200)}
+                  className="w-full h-10 rounded-xl border border-gray-200 dark:border-slate-700 text-sm font-medium text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-800"
+                >
+                  Load more ({report.rows.length - visibleCount} remaining)
+                </button>
               )}
             </div>
           )}
         </div>
 
-        {/* Footer — Download button */}
-        {step === 3 && !reportLoading && reportRows.length > 0 && (
-          <div className="shrink-0 px-4 py-4 border-t border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+        {/* Footer */}
+        {step === 3 && report && (
+          <div className="p-4 border-t border-gray-200 dark:border-slate-700">
             <button
               onClick={handleDownload}
               disabled={downloading}
-              className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-green-600 hover:bg-green-700 disabled:opacity-60 text-white font-semibold text-base transition-colors shadow-sm"
+              className="w-full h-12 rounded-xl bg-green-600 text-white font-semibold hover:bg-green-700 disabled:opacity-50 flex items-center justify-center gap-2"
             >
-              {downloading ? <Loader2 className="animate-spin w-5 h-5" /> : <Download size={20} />}
+              {downloading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Download className="w-5 h-5" />}
               {downloading ? 'Generating...' : 'Download Excel Report'}
             </button>
           </div>
@@ -745,3 +674,5 @@ export const GenerateExcelSidebar = ({ isOpen, onClose, telegramUsername }: Prop
     </>
   );
 };
+
+export default GenerateExcelSidebar;
