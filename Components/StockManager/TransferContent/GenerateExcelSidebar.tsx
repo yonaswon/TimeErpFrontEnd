@@ -103,6 +103,16 @@ interface ReportData {
     transfer_out: number;
     note: string;
   };
+  current_availability: {
+    total: number;
+    inventories: {
+      inventory_id: number;
+      inventory_name: string;
+      inventory_type: string;
+      inventory_type_label: string;
+      available: number;
+    }[];
+  };
   rows: ReportRow[];
 }
 
@@ -125,6 +135,36 @@ function fmtCell(n: number, type: string) {
   return type === 'P'
     ? Math.round(n).toLocaleString('en-US')
     : n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+}
+
+function rowTone(type: string) {
+  switch (type) {
+    case 'purchase':
+      return 'bg-emerald-50/90 dark:bg-emerald-900/20 border-l-4 border-emerald-500';
+    case 'manual_addition':
+      return 'bg-sky-50/90 dark:bg-sky-900/20 border-l-4 border-sky-500';
+    case 'adjustment':
+      return 'bg-amber-50/90 dark:bg-amber-900/20 border-l-4 border-amber-500';
+    case 'correction':
+      return 'bg-slate-100/90 dark:bg-slate-800/60 border-l-4 border-slate-400';
+    default:
+      return 'bg-white dark:bg-slate-900 border-l-4 border-transparent';
+  }
+}
+
+function typeBadge(type: string) {
+  switch (type) {
+    case 'purchase':
+      return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300';
+    case 'manual_addition':
+      return 'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300';
+    case 'adjustment':
+      return 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300';
+    case 'correction':
+      return 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200';
+    default:
+      return 'bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300';
+  }
 }
 
 // ── Step indicator ───────────────────────────────────────────────────────────
@@ -615,7 +655,14 @@ export const GenerateExcelSidebar = ({ isOpen, onClose, telegramUsername }: Prop
                   No releases, purchases or manual additions in this period.
                 </div>
               ) : (
-                <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-slate-700">
+                <div>
+                  <div className="mb-2 flex flex-wrap items-center gap-3 text-[11px] text-gray-500 dark:text-slate-400">
+                    <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" /> Purchase</span>
+                    <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-sky-500" /> Manual addition</span>
+                    <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-red-400" /> Release</span>
+                    <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-amber-500" /> Adjustment</span>
+                  </div>
+                  <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-slate-700">
                   <table className="w-full text-sm">
                     <thead className="bg-gray-50 dark:bg-slate-800">
                       <tr>
@@ -630,9 +677,13 @@ export const GenerateExcelSidebar = ({ isOpen, onClose, telegramUsername }: Prop
                     </thead>
                     <tbody>
                       {visibleRows.map((row, idx) => (
-                        <tr key={`${row.date}-${row.reference}-${idx}`} className={idx % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-gray-50 dark:bg-slate-800/50'}>
+                        <tr key={`${row.date}-${row.reference}-${idx}`} className={rowTone(row.type)}>
                           <td className="px-3 py-2 whitespace-nowrap text-gray-600 dark:text-slate-300">{fmtDate(row.date)}</td>
-                          <td className="px-3 py-2 whitespace-nowrap font-medium text-gray-800 dark:text-slate-200">{row.type_label}</td>
+                          <td className="px-3 py-2 whitespace-nowrap">
+                            <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${typeBadge(row.type)}`}>
+                              {row.type_label}
+                            </span>
+                          </td>
                           <td className="px-3 py-2 whitespace-nowrap text-gray-600 dark:text-slate-300">{row.reference || '—'}</td>
                           <td className="px-3 py-2 max-w-[220px] truncate text-gray-600 dark:text-slate-300">{row.order_name || row.label || '—'}</td>
                           <td className="px-3 py-2 text-right font-semibold text-green-700 dark:text-green-400">{row.direction === 'in' ? fmtCell(row.quantity, selectedMat.type) : '—'}</td>
@@ -642,6 +693,7 @@ export const GenerateExcelSidebar = ({ isOpen, onClose, telegramUsername }: Prop
                       ))}
                     </tbody>
                   </table>
+                </div>
                 </div>
               )}
 
@@ -653,6 +705,41 @@ export const GenerateExcelSidebar = ({ isOpen, onClose, telegramUsername }: Prop
                   Load more ({report.rows.length - visibleCount} remaining)
                 </button>
               )}
+
+              <div className="rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50 to-indigo-50 p-4 dark:border-blue-900/50 dark:from-blue-900/20 dark:to-indigo-900/20">
+                <div className="flex items-center justify-between gap-3 mb-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-gray-900 dark:text-slate-100">Current availability</h3>
+                    <p className="text-[11px] text-gray-500 dark:text-slate-400">Live stock across all inventories — not only the report scope.</p>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-[11px] uppercase tracking-wide text-gray-500 dark:text-slate-400">Total available</div>
+                    <div className="text-lg font-bold text-blue-700 dark:text-blue-300">
+                      {fmtAmt(report.current_availability.total, selectedMat.type)}
+                    </div>
+                  </div>
+                </div>
+                {report.current_availability.inventories.length === 0 ? (
+                  <div className="text-sm text-gray-500 dark:text-slate-400">No stock currently available.</div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {report.current_availability.inventories.map((inv) => (
+                      <div
+                        key={inv.inventory_id}
+                        className="rounded-xl border border-white/70 dark:border-slate-700 bg-white/80 dark:bg-slate-900/60 px-3 py-2 flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold text-gray-900 dark:text-slate-100 truncate">{inv.inventory_name}</div>
+                          <div className="text-[11px] text-gray-500 dark:text-slate-400">{inv.inventory_type_label}</div>
+                        </div>
+                        <div className="text-sm font-bold text-gray-900 dark:text-slate-100 whitespace-nowrap">
+                          {fmtAmt(inv.available, selectedMat.type)}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>
