@@ -96,6 +96,20 @@ export interface DailyLog {
   display_check_in?: string;
   display_check_out?: string;
   all_punches: string[];
+  photo_punches?: string[];
+  attendance_source?: 'zkt' | 'photo' | 'mixed' | 'photo_fallback' | 'edit' | 'none';
+  photo_captures?: Array<{
+    id: number;
+    direction: 'in' | 'out';
+    detected_at?: string | null;
+    detected_time_text?: string;
+    status: string;
+    zkt_match_status?: string;
+    zkt_delta_seconds?: number | null;
+    image_url: string;
+  }>;
+  photo_verified?: boolean;
+  photo_mismatch?: boolean;
   hours: number;
   missed_in: boolean;
   missed_out: boolean;
@@ -130,6 +144,7 @@ export interface EmployeeStat {
     roles: string[];
   } | null;
   is_assembly_team?: boolean;
+  attendance_mode?: 'zkt' | 'photo';
   is_hidden?: boolean;
   working_days: number;
   absent_days: number;
@@ -194,6 +209,7 @@ export interface SelfAttendanceResponse {
   employee: {
     zkt_user_id: string;
     name: string;
+    attendance_mode?: 'zkt' | 'photo';
     telegram_username: string;
     is_assembly_team: boolean;
   } | null;
@@ -220,6 +236,18 @@ export interface SelfAttendanceResponse {
   daily_logs: DailyLog[];
   requests: AttendanceEditRequest[];
   zkt_last_synced_at?: string | null;
+  captures?: Array<{
+    id: number;
+    direction: 'in' | 'out';
+    image_url: string;
+    server_captured_at: string;
+    detected_time_text?: string;
+    status: string;
+    rejection_reason?: string;
+    zkt_match_status?: string;
+  }>;
+  today_punches?: string[];
+  unverified_punches?: string[];
 }
 
 export interface EditTarget {

@@ -433,11 +433,13 @@ export default function AttendanceDashboard({ initialTab = 'overview' }: Attenda
           <AttendanceRequests
             selectedPeriodId={selectedPeriodId}
             onRefreshSummary={fetchDashboardData}
+            defaultQueue="admin"
+            workspace="admin"
           />
         )}
 
         {activeTab === 'overtime' && (
-          <OvertimeRequests />
+          <OvertimeRequests defaultQueue="admin" workspace="admin" />
         )}
 
         {activeTab === 'team' && (

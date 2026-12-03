@@ -54,13 +54,21 @@ function typeClasses(type: string) {
   return 'bg-sky-950/70 text-sky-300';
 }
 
-export const OvertimeRequests: React.FC = () => {
+export const OvertimeRequests: React.FC<{
+  defaultQueue?: 'hr' | 'admin' | 'auto';
+  workspace?: 'hr' | 'admin';
+}> = ({ defaultQueue = 'auto', workspace }) => {
   const { isAdmin, isHR } = getAttendanceViewerRoles();
-  const defaultStatus: 'all' | OvertimeStatus = isAdmin
-    ? 'pending_admin'
-    : isHR
-    ? 'pending_finance'
-    : 'all';
+  const defaultStatus: 'all' | OvertimeStatus =
+    defaultQueue === 'admin'
+      ? 'pending_admin'
+      : defaultQueue === 'hr'
+      ? 'pending_finance'
+      : isHR
+      ? 'pending_finance'
+      : isAdmin
+      ? 'pending_admin'
+      : 'all';
   const [statusFilter, setStatusFilter] = useState<'all' | OvertimeStatus>(defaultStatus);
   const [typeFilter, setTypeFilter] = useState<'all' | 'after_work' | 'sunday' | 'holiday'>('all');
   const [search, setSearch] = useState('');
@@ -77,6 +85,7 @@ export const OvertimeRequests: React.FC = () => {
         status: statusFilter === 'all' ? undefined : statusFilter,
         overtime_type: typeFilter === 'all' ? undefined : typeFilter,
         search: search.trim() || undefined,
+        workspace,
       });
       setData(res);
     } catch (err: any) {
@@ -84,7 +93,7 @@ export const OvertimeRequests: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, typeFilter, search]);
+  }, [statusFilter, typeFilter, search, workspace]);
 
   useEffect(() => {
     load();
@@ -92,14 +101,30 @@ export const OvertimeRequests: React.FC = () => {
 
   const requests = data?.requests || [];
   const counts = data?.counts || {};
-  const total = useMemo(
-    () =>
-      (counts.pending_admin || 0) +
-      (counts.pending_finance || 0) +
-      (counts.in_progress || 0) +
-      (counts.approved || 0),
-    [counts]
-  );
+  const statusFilters = useMemo(() => {
+    if (workspace === 'hr') {
+      return STATUS_FILTERS.filter((filter) =>
+        ['pending_finance', 'approved', 'rejected'].includes(filter.id)
+      );
+    }
+    if (workspace === 'admin') {
+      return STATUS_FILTERS.filter((filter) =>
+        ['pending_admin', 'approved', 'in_progress', 'completed', 'rejected'].includes(filter.id)
+      );
+    }
+    return STATUS_FILTERS;
+  }, [workspace]);
+  const total = useMemo(() => {
+    if (statusFilter === 'all') {
+      return (
+        (counts.pending_admin || 0) +
+        (counts.pending_finance || 0) +
+        (counts.in_progress || 0) +
+        (counts.approved || 0)
+      );
+    }
+    return counts[statusFilter] || 0;
+  }, [counts, statusFilter]);
 
   return (
     <div className="space-y-4">
@@ -134,7 +159,7 @@ export const OvertimeRequests: React.FC = () => {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        {STATUS_FILTERS.map((filter) => {
+        {statusFilters.map((filter) => {
           const count = filter.id !== 'all' ? counts[filter.id] || 0 : 0;
           const active = statusFilter === filter.id;
           return (
@@ -234,7 +259,7 @@ export const OvertimeRequests: React.FC = () => {
                 <div className="flex shrink-0 items-center gap-2">
                   {request.can_review && (
                     <span className="rounded-lg bg-emerald-500 px-2.5 py-1 text-[10px] font-semibold text-slate-950">
-                      Review
+                      Review request
                     </span>
                   )}
                   <ChevronRight size={16} className="text-slate-500" />
@@ -249,6 +274,7 @@ export const OvertimeRequests: React.FC = () => {
         requestId={selectedId}
         onClose={() => setSelectedId(null)}
         onChanged={load}
+        workspace={workspace}
       />
     </div>
   );

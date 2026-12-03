@@ -700,3 +700,135 @@
     backdrop-filter: none;
   }
 }
+
+/* ── Reused admin request components, themed for the HR workspace ─────────── */
+/* AttendanceRequests / OvertimeRequests / their review modals were built for
+   the dark admin dashboard. Inside HR they should feel like the warm paper
+   workspace rather than a dark slab. Scoped so admin/mobile are unaffected. */
+
+.hr-requests-embed {
+  color: var(--hr-ink);
+}
+
+/* Surfaces */
+.hr-requests-embed .bg-slate-900,
+.hr-requests-embed .bg-slate-800 {
+  background: var(--hr-surface) !important;
+}
+.hr-requests-embed .bg-slate-950,
+.hr-requests-embed [class*="bg-slate-950/"]:not(.fixed) {
+  background: var(--hr-surface-muted) !important;
+}
+.hr-requests-embed [class*="bg-slate-900/"]:not(.fixed) {
+  background: color-mix(in srgb, var(--hr-surface-muted) 65%, transparent) !important;
+}
+
+/* Borders and dividers */
+.hr-requests-embed .border-slate-800,
+.hr-requests-embed .border-slate-700,
+.hr-requests-embed [class*="border-slate-800/"] {
+  border-color: var(--hr-line) !important;
+}
+.hr-requests-embed .divide-slate-800\/60 > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--hr-line) !important;
+}
+
+/* Text */
+.hr-requests-embed .text-slate-100,
+.hr-requests-embed .text-slate-200,
+.hr-requests-embed .text-slate-300 {
+  color: var(--hr-ink) !important;
+}
+.hr-requests-embed .text-slate-400,
+.hr-requests-embed .text-slate-500 {
+  color: var(--hr-muted) !important;
+}
+.hr-requests-embed .placeholder-slate-500::placeholder {
+  color: var(--hr-muted) !important;
+}
+
+/* Hover / focus states */
+.hr-requests-embed .hover\:bg-slate-800:hover,
+.hr-requests-embed .hover\:bg-slate-800\/20:hover {
+  background: var(--hr-surface-muted) !important;
+}
+.hr-requests-embed .focus\:border-emerald-500:focus,
+.hr-requests-embed .focus\:border-violet-500:focus {
+  border-color: var(--hr-accent) !important;
+}
+
+/* Primary accents */
+.hr-requests-embed .bg-emerald-500,
+.hr-requests-embed .bg-emerald-600,
+.hr-requests-embed .bg-violet-600 {
+  background: var(--hr-accent) !important;
+  color: #fff !important;
+}
+.hr-requests-embed .bg-emerald-500.text-slate-950 {
+  color: #fff !important;
+}
+.hr-requests-embed .hover\:bg-emerald-400:hover,
+.hr-requests-embed .hover\:bg-emerald-500:hover {
+  filter: brightness(1.08);
+}
+
+/* Status pills */
+.hr-requests-embed [class*="bg-amber-950"] { background: #fef3c7 !important; }
+.hr-requests-embed [class*="text-amber-300"] { color: #92400e !important; }
+.hr-requests-embed [class*="border-amber-800"] { border-color: #fcd34d !important; }
+
+.hr-requests-embed [class*="bg-sky-950"] { background: #e0f2fe !important; }
+.hr-requests-embed [class*="text-sky-300"] { color: #0369a1 !important; }
+.hr-requests-embed [class*="border-sky-800"] { border-color: #7dd3fc !important; }
+
+.hr-requests-embed [class*="bg-emerald-950"] { background: #d1fae5 !important; }
+.hr-requests-embed [class*="text-emerald-300"] { color: #047857 !important; }
+.hr-requests-embed [class*="border-emerald-800"] { border-color: #6ee7b7 !important; }
+
+.hr-requests-embed [class*="bg-violet-950"] { background: #ede9fe !important; }
+.hr-requests-embed [class*="text-violet-300"] { color: #6d28d9 !important; }
+.hr-requests-embed [class*="border-violet-800"] { border-color: #c4b5fd !important; }
+
+.hr-requests-embed [class*="bg-rose-950"] { background: #ffe4e6 !important; }
+.hr-requests-embed [class*="text-rose-300"] { color: #be123c !important; }
+.hr-requests-embed [class*="border-rose-800"] { border-color: #fda4af !important; }
+
+/* Review modal overlay must stay dim; only its content follows the HR theme. */
+.hr-requests-embed .fixed.inset-0[class*="bg-slate-950/"] {
+  background: rgba(29, 27, 23, 0.58) !important;
+}
+.hr-requests-embed .shadow-2xl {
+  box-shadow: var(--hr-shadow-overlay) !important;
+}
+
+/* Dark HR theme */
+.dark .hr-requests-embed [class*="bg-amber-950"] { background: rgba(245, 158, 11, 0.12) !important; }
+.dark .hr-requests-embed [class*="text-amber-300"] { color: #fbbf24 !important; }
+.dark .hr-requests-embed [class*="bg-sky-950"] { background: rgba(14, 165, 233, 0.12) !important; }
+.dark .hr-requests-embed [class*="text-sky-300"] { color: #7dd3fc !important; }
+.dark .hr-requests-embed [class*="bg-emerald-950"] { background: rgba(16, 185, 129, 0.12) !important; }
+.dark .hr-requests-embed [class*="text-emerald-300"] { color: #6ee7b7 !important; }
+.dark .hr-requests-embed [class*="bg-violet-950"] { background: rgba(139, 92, 246, 0.14) !important; }
+.dark .hr-requests-embed [class*="text-violet-300"] { color: #c4b5fd !important; }
+.dark .hr-requests-embed [class*="bg-rose-950"] { background: rgba(244, 63, 94, 0.12) !important; }
+.dark .hr-requests-embed [class*="text-rose-300"] { color: #fda4af !important; }
+
+/* Review sheet uses neutral admin grays; map them to the HR paper palette. */
+.hr-requests-embed .bg-white { background: var(--hr-surface) !important; }
+.hr-requests-embed .bg-gray-50,
+.hr-requests-embed .bg-gray-100 { background: var(--hr-surface-muted) !important; }
+.hr-requests-embed .border-gray-100,
+.hr-requests-embed .border-gray-200 { border-color: var(--hr-line) !important; }
+.hr-requests-embed .text-gray-900,
+.hr-requests-embed .text-gray-800 { color: var(--hr-ink) !important; }
+.hr-requests-embed .text-gray-600,
+.hr-requests-embed .text-gray-500,
+.hr-requests-embed .text-gray-400 { color: var(--hr-muted) !important; }
+.hr-requests-embed .bg-rose-600 { background: var(--hr-danger) !important; }
+
+/* Active type chip should use the same evergreen accent as the rest of HR. */
+.hr-requests-embed .border-violet-500.bg-violet-950\/60 {
+  background: var(--hr-accent-soft) !important;
+  border-color: color-mix(in srgb, var(--hr-accent) 45%, transparent) !important;
+  color: var(--hr-accent) !important;
+}

@@ -79,6 +79,7 @@ export interface HREmployee {
   personal_email: string;
   user: number | null;
   attendance_user: number | null;
+  attendance_mode?: 'zkt' | 'photo' | '';
   connected?: boolean;
   details_complete?: boolean;
   details_missing?: string[];

@@ -19,6 +19,7 @@ import api from '../../../api';
 import { SelfAttendanceResponse, DailyLog, AttendanceEditRequest } from '../../AdminDashBoard/Attendance/attendanceTypes';
 import { formatMinutesToHM, formatPenaltyEtb, formatZktLastSync } from '../../AdminDashBoard/Attendance/attendanceUtils';
 import { SelfAttendanceRequestModal } from './SelfAttendanceRequestModal';
+import AttendancePhotoCard from '../../AttendanceCamera/AttendancePhotoCard';
 
 interface AttendanceDashboardProps {
   isOpen: boolean;
@@ -108,6 +109,10 @@ export default function AttendanceDashboard({ isOpen, onClose }: AttendanceDashb
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
+          )}
+
+          {data?.connected && (
+            <AttendancePhotoCard onChanged={fetchSelfAttendance} />
           )}
 
           {/* Not Connected State */}

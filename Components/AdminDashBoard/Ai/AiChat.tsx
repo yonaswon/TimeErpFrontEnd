@@ -1,6 +1,8 @@
 'use client';
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import api from '../../../api';
+import ModelPicker from './ModelPicker';
+import { AiModel, DEFAULT_AI_MODEL, FALLBACK_AI_MODELS } from '../../../lib/aiModels';
 import { Bot, Send, User, AlertCircle, Sparkles, X, MessageSquare, Plus, Menu, Brain, Clock, Zap, Search, Database, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -484,8 +486,10 @@ export default function AiChat({ onBack, onClose }: { onBack?: () => void; onClo
     const [activeSessionId, setActiveSessionId] = useState<number | null>(null);
     const [sidebarOpen, setSidebarOpen] = useState(true);
     const [input, setInput] = useState('');
-    const [thinkingLevel, setThinkingLevel] = useState<'middle' | 'low' | 'high'>('middle');
-    const [loading, setLoading] = useState(false);
+    const [selectedModel, setSelectedModel] = useState(DEFAULT_AI_MODEL);
+    const [aiModels, setAiModels] = useState<AiModel[]>(FALLBACK_AI_MODELS);
+    const [modelsLoading, setModelsLoading] = useState(true);
+    const [modelsStale, setModelsStale] = useState(false);    const [loading, setLoading] = useState(false);
     const [sessionsLoading, setSessionsLoading] = useState(true);
     const [error, setError] = useState('');
     const [imageModal, setImageModal] = useState<string | null>(null);
@@ -518,6 +522,32 @@ export default function AiChat({ onBack, onClose }: { onBack?: () => void; onClo
 
     useEffect(() => {
         fetchSessions();
+    }, []);
+
+    // Load the selectable OpenRouter model catalog once. The chat still works
+    // with the built-in fallback list if this request fails.
+    useEffect(() => {
+        let cancelled = false;
+        api.get('/ai-agent/models/')
+            .then(res => {
+                if (cancelled) return;
+                const list = Array.isArray(res.data?.models) ? res.data.models as AiModel[] : [];
+                if (list.length > 0) setAiModels(list);
+                if (typeof res.data?.default === 'string' && res.data.default) {
+                    setSelectedModel(prev => (prev === DEFAULT_AI_MODEL ? res.data.default : prev));
+                }
+                setModelsStale(Boolean(res.data?.stale));
+            })
+            .catch(err => {
+                console.error('Failed to fetch AI models', err);
+            })
+            .finally(() => {
+                if (!cancelled) setModelsLoading(false);
+            });
+
+        return () => {
+            cancelled = true;
+        };
     }, []);
 
     // Load a specific session
@@ -626,7 +656,7 @@ export default function AiChat({ onBack, onClose }: { onBack?: () => void; onClo
                 body: JSON.stringify({
                     message: text.trim(),
                     conversation_history: conversationHistory,
-                    model_provider: thinkingLevel,
+                    model_provider: selectedModel,
                     session_id: activeSessionId,
                     deep_think_mode: currentDeepThinkMode || undefined
                 })
@@ -866,16 +896,13 @@ export default function AiChat({ onBack, onClose }: { onBack?: () => void; onClo
                                 Back to Admin
                             </button>
                         )}
-                        <select
-                            value={thinkingLevel}
-                            onChange={(e) => setThinkingLevel(e.target.value as 'middle' | 'low' | 'high')}
-                            className="bg-transparent text-sm border-none focus:ring-0 font-medium cursor-pointer text-[#b4b4b4] hover:text-[#ececec] focus:outline-none"
-                            style={{ backgroundImage: 'none', appearance: 'none', WebkitAppearance: 'none' }}
-                        >
-                            <option value="middle" style={{ background: '#2f2f2f', color: '#ececec' }}>Auto</option>
-                            <option value="low" style={{ background: '#2f2f2f', color: '#ececec' }}>Low</option>
-                            <option value="high" style={{ background: '#2f2f2f', color: '#ececec' }}>High</option>
-                        </select>
+                        <ModelPicker
+                            models={aiModels}
+                            value={selectedModel}
+                            onChange={setSelectedModel}
+                            loading={modelsLoading}
+                            stale={modelsStale}
+                        />
                     </div>
                 </div>
 

@@ -30,6 +30,7 @@ import type {
   OvertimeWorkType,
 } from '../../AdminDashBoard/Attendance/overtimeTypes';
 import type { OvertimeType } from '../../AdminDashBoard/Attendance/attendanceTypes';
+import LiveCameraCapture from '../../AttendanceCamera/LiveCameraCapture';
 
 interface OvertimeDashboardProps {
   isOpen: boolean;
@@ -636,6 +637,7 @@ function FinishSheet({
   const [endedAt, setEndedAt] = useState(localInputNow());
   const [note, setNote] = useState('');
   const [files, setFiles] = useState<File[]>([]);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -685,25 +687,37 @@ function FinishSheet({
         </label>
 
         <label className="mt-3 block text-[11px] text-slate-400">
-          Reference photo(s)
-          <input
-            type="file"
-            accept="image/*"
-            capture="environment"
-            multiple
-            onChange={(e) => setFiles(Array.from(e.target.files || []))}
-            className="mt-1 w-full text-[10px] text-slate-400"
-          />
+          Work proof photo(s)
         </label>
+        <button
+          type="button"
+          onClick={() => setCameraOpen(true)}
+          className="mt-1 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-slate-700 bg-slate-950 py-3 text-xs font-semibold text-slate-300 hover:border-emerald-700 hover:text-emerald-300"
+        >
+          <Camera size={14} /> Take proof photo {files.length ? `(${files.length}/5)` : ''}
+        </button>
         {files.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-2">
-            {files.map((file) => (
-              <span key={file.name} className="rounded-lg bg-slate-800 px-2 py-1 text-[10px] text-slate-300">
+            {files.map((file, index) => (
+              <span key={`${file.name}-${index}`} className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1 text-[10px] text-slate-300">
                 {file.name}
+                <button
+                  type="button"
+                  onClick={() => setFiles((prev) => prev.filter((_, i) => i !== index))}
+                  className="text-rose-400"
+                >
+                  ×
+                </button>
               </span>
             ))}
           </div>
         )}
+        <LiveCameraCapture
+          open={cameraOpen}
+          onClose={() => setCameraOpen(false)}
+          onCapture={(file) => setFiles((prev) => [...prev, file].slice(0, 5))}
+          title="Overtime work proof"
+        />
 
         <label className="mt-3 block text-[11px] text-slate-400">
           Note (optional)

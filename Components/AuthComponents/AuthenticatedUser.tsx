@@ -15,6 +15,7 @@ import WorkshopSupervisorApp from "../WorkShopSuperVisorApp/WorkshopSupervisorAp
 import CncOperatorApp from "../CNCoperators/CncOperatorApp";
 import AssemblyDeliveryandInstalationApp from "../AssemblyDeliveryandInstalationApp/AssemblyDeliveryandInstalationApp";
 import OperationManagerApp from "../OperationManager/OperationManagerApp";
+import OutsiderAttendanceApp from "../OutsiderAttendance/OutsiderAttendanceApp";
 
 interface AuthenticatedUserProps {
   userData: UserData;
@@ -70,6 +71,9 @@ export const AuthenticatedUser = ({
           selectedRole={selectedRole}
           onRoleSelect={onRoleSelect}
         />
+      )}
+      {selectedRole && selectedRole == "Outsider Attendance Users" && (
+        <OutsiderAttendanceApp userData={userData} />
       )}
       {selectedRole && selectedRole == "Admin" && (
         <AdminMobile

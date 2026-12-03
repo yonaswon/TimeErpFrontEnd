@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   FileText,
   AlertCircle,
@@ -15,6 +15,8 @@ import { getAttendanceViewerRoles } from './attendanceUtils';
 interface AttendanceRequestsProps {
   selectedPeriodId?: number | null;
   onRefreshSummary?: () => void;
+  defaultQueue?: 'hr' | 'admin' | 'auto';
+  workspace?: 'hr' | 'admin';
 }
 
 function statusLabel(status: RequestStatus) {
@@ -28,13 +30,24 @@ function statusLabel(status: RequestStatus) {
 export const AttendanceRequests: React.FC<AttendanceRequestsProps> = ({
   selectedPeriodId,
   onRefreshSummary,
+  defaultQueue = 'auto',
+  workspace,
 }) => {
   const [requests, setRequests] = useState<AttendanceEditRequest[]>([]);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const { isAdmin, isHR } = getAttendanceViewerRoles();
-  const defaultFilter: RequestStatus | 'all' = isHR ? 'pending' : isAdmin ? 'finance_approved' : 'pending';
+  const defaultFilter: RequestStatus | 'all' =
+    defaultQueue === 'admin'
+      ? 'finance_approved'
+      : defaultQueue === 'hr'
+      ? 'pending'
+      : isHR
+      ? 'pending'
+      : isAdmin
+      ? 'finance_approved'
+      : 'pending';
   const [statusFilter, setStatusFilter] = useState<'all' | RequestStatus>(defaultFilter);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedRequest, setSelectedRequest] = useState<AttendanceEditRequest | null>(null);
@@ -72,18 +85,29 @@ export const AttendanceRequests: React.FC<AttendanceRequestsProps> = ({
   });
 
   const canReview = (req: AttendanceEditRequest) => {
+    if (workspace === 'hr') return req.status === 'pending' && isHR;
+    if (workspace === 'admin') return req.status === 'finance_approved' && isAdmin;
     if (req.status === 'pending') return isHR;
     if (req.status === 'finance_approved') return isAdmin;
     return false;
   };
 
-  const filters: { id: 'all' | RequestStatus; label: string; countKey?: string }[] = [
+  const allFilters: { id: 'all' | RequestStatus; label: string; countKey?: string }[] = [
     { id: 'all', label: 'All' },
     { id: 'pending', label: 'Waiting on HR', countKey: 'pending' },
     { id: 'finance_approved', label: 'Waiting on Admin', countKey: 'finance_approved' },
     { id: 'approved', label: 'Approved' },
     { id: 'rejected', label: 'Rejected' },
   ];
+  const filters = allFilters.filter((filter) => {
+    if (workspace === 'hr') {
+      return ['pending', 'approved', 'rejected'].includes(filter.id);
+    }
+    if (workspace === 'admin') {
+      return ['finance_approved', 'approved', 'rejected'].includes(filter.id);
+    }
+    return true;
+  });
 
   return (
     <div className="space-y-4">
@@ -146,7 +170,17 @@ export const AttendanceRequests: React.FC<AttendanceRequestsProps> = ({
         ) : filteredRequests.length === 0 ? (
           <div className="py-16 text-center text-slate-500 text-xs">
             <FileText className="w-8 h-8 mx-auto mb-2 opacity-40" />
-            No {statusFilter !== 'all' ? statusLabel(statusFilter as RequestStatus).toLowerCase() : ''} edit requests found.
+            {statusFilter === 'all'
+              ? 'No attendance edit requests found.'
+              : statusFilter === 'pending'
+              ? 'No attendance requests waiting on HR.'
+              : statusFilter === 'finance_approved'
+              ? 'No attendance requests waiting on Admin.'
+              : statusFilter === 'approved'
+              ? 'No approved attendance requests.'
+              : statusFilter === 'rejected'
+              ? 'No rejected attendance requests.'
+              : 'No attendance edit requests found.'}
           </div>
         ) : (
           <div className="divide-y divide-slate-800/60">

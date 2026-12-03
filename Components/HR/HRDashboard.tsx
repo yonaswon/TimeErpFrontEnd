@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BarChart3,
@@ -290,6 +290,7 @@ export default function HRDashboard() {
           {section === 'requests' && (
             <HRRequests
               leaveRequests={leaveRequests}
+              dashboard={dashboard}
               onRefresh={() => {
                 listHRLeaveRequests().then(setLeaveRequests).catch(() => {});
                 refresh();
@@ -608,6 +609,9 @@ function HRPeople({
                 <span className={`hr-badge ${employee.details_complete ? 'hr-badge-active' : 'hr-badge-warning'}`} title={employee.details_missing?.length ? `Missing: ${employee.details_missing.join(', ')}` : 'Core HR details are complete'}>
                   {employee.details_complete ? 'Details filled' : 'Details not filled'}
                 </span>
+                {employee.attendance_mode === 'photo' && (
+                  <span className="hr-badge" title="Photo-only attendance user">Photo attendance</span>
+                )}
                 <span className={`hr-badge hr-badge-${employee.status}`}>{employee.status.replace('_', ' ')}</span>
                 <ChevronRight size={14} style={{ color: 'var(--hr-muted)' }} />
               </button>
@@ -621,12 +625,31 @@ function HRPeople({
 
 function HRRequests({
   leaveRequests,
+  dashboard,
   onRefresh,
 }: {
   leaveRequests: HRLeaveRequest[];
+  dashboard: HRDashboardData | null;
   onRefresh: () => void;
 }) {
-  const [tab, setTab] = useState<'attendance' | 'overtime' | 'leave'>('attendance');
+  const preferredTab = useMemo<'attendance' | 'overtime' | 'leave'>(() => {
+    const counts = dashboard?.requests;
+    if (!counts) return 'attendance';
+    if (!counts.attendance && counts.overtime > 0) return 'overtime';
+    if (!counts.attendance && !counts.overtime && counts.leave > 0) return 'leave';
+    return 'attendance';
+  }, [dashboard]);
+  const [tab, setTab] = useState<'attendance' | 'overtime' | 'leave'>(preferredTab);
+  const autoSelected = useRef(false);
+
+  // When the dashboard counts arrive, land on the tab that actually has work.
+  useEffect(() => {
+    if (autoSelected.current || !dashboard) return;
+    autoSelected.current = true;
+    setTab(preferredTab);
+  }, [dashboard, preferredTab]);
+
+  const counts = dashboard?.requests;
   const reviewLeave = async (id: number, action: 'approve' | 'reject') => {
     const note = action === 'reject' ? window.prompt('Reason for rejection?') || '' : '';
     try {
@@ -644,14 +667,28 @@ function HRRequests({
           <p>HR reviews first; Admin records the final decision.</p>
         </div>
         <div className="hr-toolbar">
-          <button className={`hr-button ${tab === 'attendance' ? 'hr-button-primary' : 'hr-button-secondary'}`} onClick={() => setTab('attendance')}>Attendance</button>
-          <button className={`hr-button ${tab === 'overtime' ? 'hr-button-primary' : 'hr-button-secondary'}`} onClick={() => setTab('overtime')}>Overtime</button>
-          <button className={`hr-button ${tab === 'leave' ? 'hr-button-primary' : 'hr-button-secondary'}`} onClick={() => setTab('leave')}>Leave</button>
+          <button className={`hr-button ${tab === 'attendance' ? 'hr-button-primary' : 'hr-button-secondary'}`} onClick={() => setTab('attendance')}>
+            Attendance{(counts?.attendance || 0) > 0 ? ` · ${counts?.attendance}` : ''}
+          </button>
+          <button className={`hr-button ${tab === 'overtime' ? 'hr-button-primary' : 'hr-button-secondary'}`} onClick={() => setTab('overtime')}>
+            Overtime{(counts?.overtime || 0) > 0 ? ` · ${counts?.overtime}` : ''}
+          </button>
+          <button className={`hr-button ${tab === 'leave' ? 'hr-button-primary' : 'hr-button-secondary'}`} onClick={() => setTab('leave')}>
+            Leave{(counts?.leave || 0) > 0 ? ` · ${counts?.leave}` : ''}
+          </button>
         </div>
       </div>
 
-      {tab === 'attendance' && <AttendanceRequests />}
-      {tab === 'overtime' && <OvertimeRequests />}
+      {tab === 'attendance' && (
+        <div className="hr-requests-embed">
+          <AttendanceRequests defaultQueue="hr" workspace="hr" />
+        </div>
+      )}
+      {tab === 'overtime' && (
+        <div className="hr-requests-embed">
+          <OvertimeRequests defaultQueue="hr" workspace="hr" />
+        </div>
+      )}
       {tab === 'leave' && (
         <div className="hr-panel">
           {leaveRequests.length === 0 ? (
@@ -1353,6 +1390,9 @@ function HRAddEmployeeDrawer({
     registration_date: new Date().toISOString().slice(0, 10),
     base_salary: '',
     transport_allowance: '',
+    attendance_mode: 'zkt',
+    telegram_id: '',
+    telegram_username: '',
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -1360,6 +1400,10 @@ function HRAddEmployeeDrawer({
   const submit = async () => {
     if (!form.full_name.trim()) {
       setError('Full name is required.');
+      return;
+    }
+    if (form.attendance_mode === 'photo' && !form.telegram_id.trim()) {
+      setError('Telegram ID is required for outsider photo attendance.');
       return;
     }
     setSaving(true);
@@ -1404,6 +1448,13 @@ function HRAddEmployeeDrawer({
             <label className="hr-field">Position<select className="hr-select" value={form.position} onChange={(e) => setForm({ ...form, position: e.target.value })}><option value="">Unassigned</option>{positions.map((position) => <option key={position.id} value={position.id}>{position.title}</option>)}</select></label>
             <label className="hr-field">Manager<select className="hr-select" value={form.manager} onChange={(e) => setForm({ ...form, manager: e.target.value })}><option value="">None</option>{employees.filter((employee) => employee.status !== 'terminated').map((employee) => <option key={employee.id} value={employee.id}>{employee.full_name}</option>)}</select></label>
             <label className="hr-field">Employment type<select className="hr-select" value={form.employment_type} onChange={(e) => setForm({ ...form, employment_type: e.target.value })}><option value="full_time">Full-time</option><option value="part_time">Part-time</option><option value="contract">Contract</option><option value="intern">Intern</option><option value="consultant">Consultant</option></select></label>
+            <label className="hr-field">Attendance type<select className="hr-select" value={form.attendance_mode} onChange={(e) => setForm({ ...form, attendance_mode: e.target.value })}><option value="zkt">ZKT fingerprint</option><option value="photo">Outsider / photo attendance</option></select></label>
+            {form.attendance_mode === 'photo' && (
+              <>
+                <label className="hr-field">Telegram ID<input className="hr-input" inputMode="numeric" value={form.telegram_id} onChange={(e) => setForm({ ...form, telegram_id: e.target.value })} placeholder="e.g. 5301464167" /></label>
+                <label className="hr-field">Telegram username<input className="hr-input" value={form.telegram_username} onChange={(e) => setForm({ ...form, telegram_username: e.target.value })} placeholder="@username (optional)" /></label>
+              </>
+            )}
             <label className="hr-field">Status<select className="hr-select" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}><option value="active">Active</option><option value="probation">Probation</option><option value="on_leave">On leave</option><option value="suspended">Suspended</option><option value="terminated">Terminated</option></select></label>
             <label className="hr-field">Registration date<input className="hr-input" type="date" value={form.registration_date} onChange={(e) => setForm({ ...form, registration_date: e.target.value })} /></label>
             <label className="hr-field">Base salary<input className="hr-input" type="number" value={form.base_salary} onChange={(e) => setForm({ ...form, base_salary: e.target.value })} /></label>

@@ -228,7 +228,7 @@ export default function HRMobile({ userData, onRoleSelect }: any) {
             </div>
             <div className="rounded-2xl border border-[#E5DED2] bg-white p-3 dark:border-[#3A352E] dark:bg-[#1E1C19]">
               <p className="mb-2 text-xs font-semibold">Overtime requests</p>
-              <MobileOvertimeRequests initialStatus="pending_finance" />
+              <MobileOvertimeRequests initialStatus="pending_finance" workspace="hr" />
             </div>
           </div>
         )}

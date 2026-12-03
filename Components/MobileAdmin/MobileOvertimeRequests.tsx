@@ -51,8 +51,10 @@ function typeClasses(type: string) {
 
 export default function MobileOvertimeRequests({
   initialStatus = 'pending_admin',
+  workspace,
 }: {
   initialStatus?: 'all' | OvertimeStatus;
+  workspace?: 'hr' | 'admin';
 }) {
   const [data, setData] = useState<OvertimeListResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -70,6 +72,7 @@ export default function MobileOvertimeRequests({
         status: statusFilter === 'all' ? undefined : statusFilter,
         overtime_type: typeFilter === 'all' ? undefined : typeFilter,
         search: search.trim() || undefined,
+        workspace,
       });
       setData(res);
     } catch (err: any) {
@@ -77,7 +80,7 @@ export default function MobileOvertimeRequests({
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, typeFilter, search]);
+  }, [statusFilter, typeFilter, search, workspace]);
 
   useEffect(() => {
     load();
@@ -85,12 +88,31 @@ export default function MobileOvertimeRequests({
 
   const requests = data?.requests || [];
   const counts = data?.counts || {};
-  const totalOpen = (counts.pending_admin || 0) + (counts.pending_finance || 0);
+  const totalOpen =
+    workspace === 'hr'
+      ? counts.pending_finance || 0
+      : workspace === 'admin'
+      ? counts.pending_admin || 0
+      : (counts.pending_admin || 0) + (counts.pending_finance || 0);
+
+  const statusFilters = useMemo(() => {
+    if (workspace === 'hr') {
+      return STATUS_FILTERS.filter((filter) =>
+        ['pending_finance', 'approved', 'rejected'].includes(filter.id)
+      );
+    }
+    if (workspace === 'admin') {
+      return STATUS_FILTERS.filter((filter) =>
+        ['pending_admin', 'approved', 'in_progress', 'completed', 'rejected'].includes(filter.id)
+      );
+    }
+    return STATUS_FILTERS;
+  }, [workspace]);
 
   const filterLabel = useMemo(() => {
-    const item = STATUS_FILTERS.find((f) => f.id === statusFilter);
+    const item = statusFilters.find((f) => f.id === statusFilter);
     return item?.label || 'Requests';
-  }, [statusFilter]);
+  }, [statusFilters, statusFilter]);
 
   return (
     <div className="space-y-3">
@@ -121,7 +143,7 @@ export default function MobileOvertimeRequests({
       </div>
 
       <div className="flex gap-1.5 overflow-x-auto pb-1">
-        {STATUS_FILTERS.map((filter) => {
+        {statusFilters.map((filter) => {
           const count = filter.countKey ? counts[filter.countKey] || 0 : 0;
           const active = statusFilter === filter.id;
           return (
@@ -197,6 +219,7 @@ export default function MobileOvertimeRequests({
         requestId={selectedId}
         onClose={() => setSelectedId(null)}
         onChanged={load}
+        workspace={workspace}
       />
     </div>
   );

@@ -121,7 +121,7 @@ export default function MobilePayrollAttendance() {
         </div>
       )}
 
-      {view === 'overtime' && <MobileOvertimeRequests />}
+      {view === 'overtime' && <MobileOvertimeRequests workspace="admin" />}
 
       {view === 'attendance' && pendingAdmin > 0 && (
         <button

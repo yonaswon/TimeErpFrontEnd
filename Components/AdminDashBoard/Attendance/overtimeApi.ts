@@ -17,6 +17,7 @@ export interface OvertimeListParams {
   date_to?: string;
   employee?: string;
   search?: string;
+  workspace?: 'hr' | 'admin';
 }
 
 export async function listOvertimeRequests(params: OvertimeListParams = {}): Promise<OvertimeListResponse> {
@@ -24,8 +25,13 @@ export async function listOvertimeRequests(params: OvertimeListParams = {}): Pro
   return res.data;
 }
 
-export async function getOvertimeRequest(id: number): Promise<OvertimeRequest> {
-  const res = await api.get<{ request: OvertimeRequest }>(`${BASE}/${id}/`);
+export async function getOvertimeRequest(
+  id: number,
+  workspace?: 'hr' | 'admin'
+): Promise<OvertimeRequest> {
+  const res = await api.get<{ request: OvertimeRequest }>(`${BASE}/${id}/`, {
+    params: workspace ? { workspace } : undefined,
+  });
   return res.data.request;
 }
 
@@ -44,7 +50,11 @@ export async function updateOvertimeRequest(
 
 export async function reviewOvertimeRequest(
   id: number,
-  payload: OvertimeAdminUpdatePayload & { action: 'approve' | 'reject'; note?: string }
+  payload: OvertimeAdminUpdatePayload & {
+    action: 'approve' | 'reject';
+    note?: string;
+    workspace?: 'hr' | 'admin';
+  }
 ): Promise<OvertimeRequest> {
   const res = await api.post<{ request: OvertimeRequest }>(`${BASE}/${id}/review/`, payload);
   return res.data.request;

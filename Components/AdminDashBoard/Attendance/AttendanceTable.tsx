@@ -17,6 +17,7 @@ import {
   XCircle,
   Truck,
   FileText,
+  Camera,
 } from 'lucide-react';
 import {
   EmployeeStat,
@@ -32,6 +33,7 @@ import {
   formatMinutesToHM,
 } from './attendanceUtils';
 import EditPunchModal from './EditPunchModal';
+import api from '../../../api';
 
 interface AttendanceTableProps {
   employees: EmployeeStat[];
@@ -82,6 +84,7 @@ export default function AttendanceTable({
   });
   const [search, setSearch] = useState('');
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
+  const [photoViewer, setPhotoViewer] = useState<EmployeeStat['daily_logs'][number] | null>(null);
 
   const toggle = (id: string) => setCollapsed((p) => ({ ...p, [id]: !p[id] }));
   const collapseAll = () => {
@@ -256,6 +259,11 @@ export default function AttendanceTable({
                                   <Truck className="w-2.5 h-2.5" /> Assembly
                                 </span>
                               )}
+                              {emp.attendance_mode === 'photo' && (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.2 text-[10px] bg-violet-950/80 text-violet-300 border border-violet-800/60 rounded">
+                                  <Camera className="w-2.5 h-2.5" /> Photo attendance
+                                </span>
+                              )}
                               {emp.connected ? (
                                 <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full text-[10px] bg-emerald-950/80 text-emerald-400 border border-emerald-800/60">
                                   <CheckCircle2 className="w-2.5 h-2.5" />
@@ -422,6 +430,24 @@ export default function AttendanceTable({
                                   <span className="text-[10px] text-slate-500">
                                     • {log.ethiopian_date}
                                   </span>
+                                )}
+                                {(log.photo_captures?.length || 0) > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      setPhotoViewer(log);
+                                    }}
+                                    className={`ml-2 inline-flex items-center gap-1 rounded px-1 py-0.2 text-[9px] ${
+                                      log.photo_mismatch
+                                        ? 'bg-amber-950/70 text-amber-300'
+                                        : 'bg-emerald-950/70 text-emerald-300'
+                                    }`}
+                                    title={log.photo_mismatch ? 'Photo differs from ZKT by more than 2 minutes' : 'View photo evidence'}
+                                  >
+                                    <Camera size={9} /> {log.photo_captures?.length}
+                                    {log.photo_mismatch ? ' mismatch' : ''}
+                                  </button>
                                 )}
                               </div>
                             </td>
@@ -830,6 +856,52 @@ export default function AttendanceTable({
           </table>
         </div>
       </div>
+
+      {photoViewer && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4" onClick={() => setPhotoViewer(null)}>
+          <div
+            className="max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-4 text-slate-200"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-100">Photo evidence · {photoViewer.date}</h3>
+                <p className="text-[10px] text-slate-400">
+                  {photoViewer.attendance_source === 'photo' || photoViewer.attendance_source === 'photo_fallback'
+                    ? 'Photo attendance'
+                    : 'ZKT punch with photo verification'}
+                </p>
+              </div>
+              <button onClick={() => setPhotoViewer(null)} className="rounded-lg p-1 text-slate-400 hover:bg-slate-800">
+                <X size={16} />
+              </button>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {(photoViewer.photo_captures || []).map((capture) => (
+                <div key={capture.id} className="overflow-hidden rounded-xl border border-slate-700 bg-slate-950">
+                  <img
+                    src={`${(api.defaults.baseURL || '').replace(/\/$/, '')}${capture.image_url}`}
+                    alt="Attendance evidence"
+                    className="h-48 w-full object-cover"
+                  />
+                  <div className="space-y-0.5 p-2 text-[10px] text-slate-400">
+                    <p className="font-semibold text-slate-200">
+                      {capture.direction === 'in' ? 'Check in' : 'Check out'} · {capture.detected_time_text || '—'}
+                    </p>
+                    <p>
+                      {capture.zkt_match_status === 'matched'
+                        ? 'Matches ZKT'
+                        : capture.zkt_match_status === 'mismatch'
+                        ? `ZKT differs by ${capture.zkt_delta_seconds ?? '?'}s`
+                        : 'No ZKT match yet'}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       <EditPunchModal
         target={editTarget}

@@ -31,6 +31,7 @@ interface OvertimeReviewSheetProps {
   requestId: number | null;
   onClose: () => void;
   onChanged?: () => void;
+  workspace?: 'hr' | 'admin';
 }
 
 interface EditParticipant {
@@ -100,6 +101,7 @@ export const OvertimeReviewSheet: React.FC<OvertimeReviewSheetProps> = ({
   requestId,
   onClose,
   onChanged,
+  workspace,
 }) => {
   const [request, setRequest] = useState<OvertimeRequest | null>(null);
   const [loading, setLoading] = useState(false);
@@ -126,16 +128,20 @@ export const OvertimeReviewSheet: React.FC<OvertimeReviewSheetProps> = ({
   const [completeFiles, setCompleteFiles] = useState<File[]>([]);
   const { isAdmin } = getAttendanceViewerRoles();
 
-  const canAdminEdit = !!request && request.can_review && request.review_stage === 'admin';
+  const stageMatchesWorkspace =
+    !workspace || !request || request.review_stage === workspace;
+  const canReview = !!request?.can_review && stageMatchesWorkspace;
+  const canAdminEdit = canReview && request?.review_stage === 'admin';
   const isManagerProgress =
     !!request && ['approved', 'in_progress', 'completed'].includes(request.status);
+  const canCompleteOnBehalf = isAdmin && workspace !== 'hr';
 
   const load = useCallback(async () => {
     if (!requestId) return;
     setLoading(true);
     setError('');
     try {
-      const data = await getOvertimeRequest(requestId);
+      const data = await getOvertimeRequest(requestId, workspace);
       setRequest(data);
       setParticipants(
         data.participants
@@ -167,7 +173,7 @@ export const OvertimeReviewSheet: React.FC<OvertimeReviewSheetProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [requestId]);
+  }, [requestId, workspace]);
 
   useEffect(() => {
     if (requestId) {
@@ -275,7 +281,7 @@ export const OvertimeReviewSheet: React.FC<OvertimeReviewSheetProps> = ({
   };
 
   const review = async (action: 'approve' | 'reject') => {
-    if (!request) return;
+    if (!request || !canReview) return;
     if (action === 'approve' && request.review_stage === 'admin') {
       const validation = validateAdminEdits();
       if (validation) {
@@ -289,6 +295,7 @@ export const OvertimeReviewSheet: React.FC<OvertimeReviewSheetProps> = ({
       const payload: any = {
         action,
         note: note.trim() || undefined,
+        workspace: workspace,
       };
       if (request.review_stage === 'admin' && action === 'approve') {
         payload.participants = participants.map((p) => ({
@@ -738,7 +745,7 @@ export const OvertimeReviewSheet: React.FC<OvertimeReviewSheetProps> = ({
                           </div>
                         )}
 
-                        {isAdmin && ['approved', 'started'].includes(p.status) && (
+                        {canCompleteOnBehalf && ['approved', 'started'].includes(p.status) && (
                           <button
                             onClick={() => {
                               setCompleteParticipantId(p.id);
@@ -824,7 +831,7 @@ export const OvertimeReviewSheet: React.FC<OvertimeReviewSheetProps> = ({
                 </div>
               )}
 
-              {request.can_review && (
+              {canReview && (
                 <div>
                   <label className="mb-1 block text-xs font-medium text-gray-500 dark:text-gray-400">
                     Review note
@@ -846,7 +853,7 @@ export const OvertimeReviewSheet: React.FC<OvertimeReviewSheetProps> = ({
           )}
         </div>
 
-        {request?.can_review && (
+        {canReview && (
           <div className="flex items-center gap-2 border-t border-gray-100 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-900">
             <button
               disabled={saving}
