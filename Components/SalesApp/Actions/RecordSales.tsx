@@ -548,7 +548,8 @@ const RecordSales = ({ onClose }: RecordSalesProps) => {
               </label>
               <input
                 type="number"
-                step="0.001"
+                step="any"
+                min="0.001"
                 required
                 value={paymentData.amount}
                 onChange={(e) =>

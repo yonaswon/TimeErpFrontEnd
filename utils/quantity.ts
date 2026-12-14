@@ -3,7 +3,9 @@ export function isPieceMaterial(type?: string | null): boolean {
 }
 
 export function quantityStep(type?: string | null): string {
-  return isPieceMaterial(type) ? '1' : '0.01';
+  // step "any" so a plain 10 is valid. min 0.001 + step 0.01 rejects 10
+  // and asks for 9.991 or 10.001.
+  return isPieceMaterial(type) ? '1' : 'any';
 }
 
 export function quantityMin(type?: string | null): string {

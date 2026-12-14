@@ -709,7 +709,8 @@ export const MaintenanceReport: React.FC<MaintenanceReportProps> = ({
                 </label>
                 <input
                   type="number"
-                  step="0.001"
+                  step="any"
+                  min="0.001"
                   value={formData.payment_amount}
                   onChange={(e) =>
                     handleInputChange("payment_amount", e.target.value)

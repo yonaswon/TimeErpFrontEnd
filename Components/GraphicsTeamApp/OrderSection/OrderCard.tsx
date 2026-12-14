@@ -87,7 +87,7 @@ const OrderCard = ({ order: initialOrder, onRefresh }: OrderCardProps) => {
   }
 
   const bomButtonLabel =
-    bomMode === 'add_only' ? 'Add materials' : hasBom ? 'Edit BOM' : 'Fill BOM'
+    bomMode === 'approval' ? 'Edit BOM' : bomMode === 'add_only' ? 'Add materials' : hasBom ? 'Edit BOM' : 'Fill BOM'
 
   return (
     <>
@@ -160,6 +160,11 @@ const OrderCard = ({ order: initialOrder, onRefresh }: OrderCardProps) => {
               You need to fill the BOM for this order
             </div>
           )}
+          {bomMode === 'approval' && (
+            <div className="mt-2 text-sm text-[#F59E0B]">
+              Assembly has started or finished. You can edit the BOM after the assigned assembler approves with a code. Their stock changes by the difference.
+            </div>
+          )}
           {bomMode === 'add_only' && (
             <div className="mt-2 text-sm text-[#F59E0B]">
               Assembly started — you can only add new materials; amounts of existing lines are locked.
@@ -167,7 +172,7 @@ const OrderCard = ({ order: initialOrder, onRefresh }: OrderCardProps) => {
           )}
           {bomMode === 'locked' && (
             <div className="mt-2 text-sm text-[#6B7280] dark:text-[#94A3B8]">
-              Assembly completed — BOM editing is closed for graphic design.
+              Delivery has started — BOM editing is closed for graphic design.
             </div>
           )}
         </div>
@@ -186,7 +191,7 @@ const OrderCard = ({ order: initialOrder, onRefresh }: OrderCardProps) => {
               type="button"
               onClick={() => setShowBomOverlay(true)}
               className={`flex-1 min-h-[44px] px-3 py-2 text-sm rounded-lg transition-colors ${
-                bomMode === 'add_only'
+                bomMode === 'add_only' || bomMode === 'approval'
                   ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300 hover:bg-amber-200 dark:hover:bg-amber-800/40'
                   : hasBom
                     ? 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 hover:bg-blue-200 dark:hover:bg-blue-800/40'

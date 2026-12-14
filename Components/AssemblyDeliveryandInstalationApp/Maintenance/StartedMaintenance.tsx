@@ -805,7 +805,8 @@ export const StartedMaintenance = ({ userId }: StartedMaintenanceProps) => {
                         </label>
                         <input
                           type="number"
-                          step="0.001"
+                          step="any"
+                          min="0.001"
                           value={paymentAmount}
                           onChange={(e) => setPaymentAmount(e.target.value)}
                           required

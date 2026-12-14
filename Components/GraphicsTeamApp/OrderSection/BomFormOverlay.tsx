@@ -16,10 +16,20 @@ const BomFormOverlay = ({ order, onClose, onSuccess }: BomFormOverlayProps) => {
   const [materialsLoading, setMaterialsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [bomItems, setBomItems] = useState<BomFormData[]>([]);
+  const [phase, setPhase] = useState<"edit" | "code">("edit");
+  const [approvalCode, setApprovalCode] = useState("");
+  const [approval, setApproval] = useState<{
+    approval_id: number;
+    expires_at: string;
+    sent_to: string[];
+    diff: Array<Record<string, string>>;
+    message: string;
+  } | null>(null);
 
   const editMode = getBomEditMode(order.order_status);
   const isEditMode = order.boms.length > 0;
   const isAddOnly = editMode === "add_only";
+  const isApproval = editMode === "approval";
 
   useEffect(() => {
     fetchMaterials();
@@ -68,7 +78,31 @@ const BomFormOverlay = ({ order, onClose, onSuccess }: BomFormOverlayProps) => {
     e.preventDefault();
 
     if (editMode === "locked") {
-      setError("Cannot edit BOMs after assembly is completed.");
+      setError("Cannot edit BOMs after delivery has started.");
+      return;
+    }
+
+    if (isApproval && phase === "code") {
+      if (!approval || approvalCode.trim().length !== 4) {
+        setError("Enter the 4-digit code from the assembly team.");
+        return;
+      }
+      try {
+        setLoading(true);
+        setError(null);
+        await api.post(`/api/orders/${order.order_code}/confirm_bom_change/`, {
+          approval_id: approval.approval_id,
+          code: approvalCode.trim(),
+        });
+        onSuccess();
+      } catch (err: any) {
+        const data = err.response?.data;
+        setError(
+          data?.error || data?.message || data?.detail || "That code was not accepted."
+        );
+      } finally {
+        setLoading(false);
+      }
       return;
     }
 
@@ -153,7 +187,16 @@ const BomFormOverlay = ({ order, onClose, onSuccess }: BomFormOverlayProps) => {
         boms_data: bomItems.map(mapItem),
       };
 
-      if (isEditMode) {
+      if (isApproval) {
+        const response = await api.post(
+          `/api/orders/${order.order_code}/request_bom_change/`,
+          bomData
+        );
+        setApproval(response.data);
+        setApprovalCode("");
+        setPhase("code");
+        return;
+      } else if (isEditMode) {
         const response = await api.post(
           `/api/orders/${order.order_code}/editbom/`,
           bomData
@@ -255,11 +298,13 @@ const BomFormOverlay = ({ order, onClose, onSuccess }: BomFormOverlayProps) => {
     }
   };
 
-  const title = isAddOnly
-    ? "Add materials"
-    : isEditMode
-      ? "Edit BOM"
-      : "Fill BOM";
+  const title = isApproval
+    ? "Edit BOM"
+    : isAddOnly
+      ? "Add materials"
+      : isEditMode
+        ? "Edit BOM"
+        : "Fill BOM";
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 overflow-y-auto">
@@ -277,14 +322,73 @@ const BomFormOverlay = ({ order, onClose, onSuccess }: BomFormOverlayProps) => {
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-4 pb-0">
+        <form onSubmit={handleSubmit} noValidate className="p-4 pb-0">
           {error && (
             <div className="mb-4 p-3 bg-red-100 dark:bg-red-900/30 text-[#DC2626] dark:text-[#EF4444] rounded-lg text-base whitespace-pre-line">
               {error}
             </div>
           )}
 
-          {order.duplicate_group && (order.duplicate_group_size ?? 0) > 1 && (
+          {isApproval && phase === "edit" && (
+            <div className="mb-4 p-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg text-sm">
+              <p className="text-[#111827] dark:text-[#F1F5F9] font-medium">
+                Assembly has started or finished
+              </p>
+              <p className="text-[#6B7280] dark:text-[#94A3B8] mt-1">
+                Sending this asks the assigned assembler for a 4-digit code. It expires in 10 minutes. After you enter the code, the new BOM is saved and only the difference is taken from or returned to that assembler&apos;s stock. This order only — duplicate copies are not changed. Areal sheet stock is not cut again.
+              </p>
+            </div>
+          )}
+
+          {isApproval && phase === "code" && approval && (
+            <div className="mb-4 space-y-3">
+              <div className="p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg text-sm">
+                <p className="text-[#111827] dark:text-[#F1F5F9] font-medium">
+                  Code sent to {approval.sent_to?.join(", ") || "the assembly team"}
+                </p>
+                <p className="text-[#6B7280] dark:text-[#94A3B8] mt-1">
+                  {approval.message}
+                </p>
+                <ul className="mt-2 space-y-1 text-[#111827] dark:text-[#F1F5F9]">
+                  {approval.diff?.map((row, index) => (
+                    <li key={`${row.material_id}-${index}`}>
+                      {row.type === "A"
+                        ? `${row.material_name}: ${row.old_width}×${row.old_height} → ${row.new_width}×${row.new_height}. ${row.note}`
+                        : `${row.material_name}: ${row.old_amount} → ${row.new_amount}. ${row.note}`}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-[#6B7280] dark:text-[#94A3B8] mb-2">
+                  Assembler code
+                </label>
+                <input
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={4}
+                  value={approvalCode}
+                  onChange={(e) =>
+                    setApprovalCode(e.target.value.replace(/\D/g, "").slice(0, 4))
+                  }
+                  className="w-full h-11 px-3 text-base tracking-[0.4em] border border-[#E5E7EB] dark:border-[#334155] rounded-lg bg-white dark:bg-[#1E293B]"
+                  placeholder="0000"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPhase("edit");
+                  setError(null);
+                }}
+                className="text-sm text-[#2563EB]"
+              >
+                Change the amounts and send a new code
+              </button>
+            </div>
+          )}
+
+          {order.duplicate_group && !isApproval && (order.duplicate_group_size ?? 0) > 1 && (
             <div className="mb-4 p-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg text-sm">
               <p className="text-amber-900 dark:text-amber-100 font-medium">
                 {order.duplicate_group_size}× duplicate — same design
@@ -308,7 +412,7 @@ const BomFormOverlay = ({ order, onClose, onSuccess }: BomFormOverlayProps) => {
             </div>
           )}
 
-          {isEditMode && !isAddOnly && (
+          {isEditMode && !isAddOnly && !isApproval && (
             <div className="mb-4 p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg text-sm">
               <p className="text-[#111827] dark:text-[#F1F5F9]">
                 Editing — all previous items will be replaced
@@ -316,6 +420,7 @@ const BomFormOverlay = ({ order, onClose, onSuccess }: BomFormOverlayProps) => {
             </div>
           )}
 
+          {phase === "edit" && (
           <div className="space-y-4 mb-6">
             {bomItems.map((item, index) => {
               const material = getSelectedMaterial(item.material);
@@ -492,8 +597,9 @@ const BomFormOverlay = ({ order, onClose, onSuccess }: BomFormOverlayProps) => {
               );
             })}
           </div>
+          )}
 
-          {(editMode === "free" || isAddOnly) && (
+          {phase === "edit" && (editMode === "free" || isAddOnly || isApproval) && (
             <button
               type="button"
               onClick={addBomItem}
@@ -519,11 +625,15 @@ const BomFormOverlay = ({ order, onClose, onSuccess }: BomFormOverlayProps) => {
             >
               {loading
                 ? "Submitting..."
-                : isAddOnly
-                  ? "Add materials"
-                  : isEditMode
-                    ? "Update BOM"
-                    : "Submit BOM"}
+                : isApproval && phase === "code"
+                  ? "Update BOM"
+                  : isApproval
+                    ? "Send code to assembly"
+                    : isAddOnly
+                      ? "Add materials"
+                      : isEditMode
+                        ? "Update BOM"
+                        : "Submit BOM"}
             </button>
           </div>
         </form>

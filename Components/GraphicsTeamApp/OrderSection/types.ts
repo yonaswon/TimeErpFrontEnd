@@ -135,7 +135,7 @@ export interface BomFormData {
   locked?: boolean;
 }
 
-export type BomEditMode = 'free' | 'add_only' | 'locked';
+export type BomEditMode = 'free' | 'add_only' | 'approval' | 'locked';
 
 const BOM_STATUS_RANK: Record<string, number> = {
   'PRE-ACCEPTED': 0,
@@ -151,7 +151,12 @@ const BOM_STATUS_RANK: Record<string, number> = {
 
 export function getBomEditMode(orderStatus: string): BomEditMode {
   const rank = BOM_STATUS_RANK[orderStatus] ?? -1;
-  if (rank >= BOM_STATUS_RANK['ASSEMBLY-COMPLETED']) return 'locked';
-  if (rank === BOM_STATUS_RANK['ASSEMBLY-STARTED']) return 'add_only';
+  if (rank > BOM_STATUS_RANK['ASSEMBLY-COMPLETED']) return 'locked';
+  if (
+    rank === BOM_STATUS_RANK['ASSEMBLY-STARTED'] ||
+    rank === BOM_STATUS_RANK['ASSEMBLY-COMPLETED']
+  ) {
+    return 'approval';
+  }
   return 'free';
 }
