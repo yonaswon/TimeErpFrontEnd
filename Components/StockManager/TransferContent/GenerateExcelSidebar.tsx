@@ -48,8 +48,16 @@ interface TimelineEvent {
   record_id?: number;
 }
 
+interface ReasonBreakdownItem {
+  reason: string;
+  reason_label: string;
+  quantity: number;
+  count: number;
+}
+
 interface ReportRow {
   date: string;
+  last_date?: string | null;
   type: string;
   type_label: string;
   direction: 'in' | 'out';
@@ -64,6 +72,12 @@ interface ReportRow {
   release_id: number | null;
   purchase_id: number | null;
   notes: string;
+  reason?: string | null;
+  reason_label?: string | null;
+  reason_breakdown?: ReasonBreakdownItem[];
+  order_quantity?: number;
+  additional_quantity?: number;
+  release_count?: number;
 }
 
 interface ReportSummary {
@@ -102,6 +116,11 @@ interface ReportData {
     transfer_in: number;
     transfer_out: number;
     note: string;
+  };
+  live_check?: {
+    live_total: number;
+    difference: number;
+    matches_live: boolean;
   };
   current_availability: {
     total: number;
@@ -164,6 +183,28 @@ function typeBadge(type: string) {
       return 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200';
     default:
       return 'bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300';
+  }
+}
+
+function reasonBadgeClass(reason: string) {
+  switch (reason) {
+    case 'ORDER':
+      return 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300';
+    case 'ADD':
+      return 'bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300';
+    case 'SALE':
+      return 'bg-teal-100 text-teal-800 dark:bg-teal-900/40 dark:text-teal-300';
+    case 'MAINTENANCE':
+      return 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300';
+    case 'WAST':
+      return 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300';
+    case 'ADJ':
+    case 'ADJUSTMENT':
+      return 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300';
+    case 'PURCHASE':
+      return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300';
+    default:
+      return 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300';
   }
 }
 
@@ -637,12 +678,19 @@ export const GenerateExcelSidebar = ({ isOpen, onClose, telegramUsername }: Prop
                   : 'bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-300'
               }`}>
                 <span className="text-sm font-medium">
-                  {report.summary.balanced ? 'Reconciled' : 'Not reconciled'}
+                  {report.summary.balanced ? 'Ledger arithmetic OK' : 'Ledger arithmetic mismatch'}
                 </span>
                 <span className="text-sm font-bold">
                   Difference: {fmtAmt(report.summary.difference, selectedMat.type)}
                 </span>
               </div>
+
+              {report.live_check && !report.live_check.matches_live && (
+                <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-900/20 dark:text-red-300">
+                  <AlertCircle className="inline w-3.5 h-3.5 mr-1" />
+                  Ledger is out of sync with live stock: report closing {fmtAmt(report.summary.closing, selectedMat.type)} vs live stock {fmtAmt(report.live_check.live_total, selectedMat.type)} (difference {fmtAmt(report.live_check.difference, selectedMat.type)}).
+                </div>
+              )}
 
               <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-900/20 dark:text-amber-300">
                 <Boxes className="inline w-3.5 h-3.5 mr-1" />
@@ -670,27 +718,59 @@ export const GenerateExcelSidebar = ({ isOpen, onClose, telegramUsername }: Prop
                         <th className="px-3 py-2 text-left font-semibold whitespace-nowrap">Type</th>
                         <th className="px-3 py-2 text-left font-semibold whitespace-nowrap">Reference</th>
                         <th className="px-3 py-2 text-left font-semibold whitespace-nowrap">Name / Client</th>
+                        <th className="px-3 py-2 text-left font-semibold whitespace-nowrap">Reason</th>
                         <th className="px-3 py-2 text-right font-semibold whitespace-nowrap">In ({unit})</th>
                         <th className="px-3 py-2 text-right font-semibold whitespace-nowrap">Out ({unit})</th>
                         <th className="px-3 py-2 text-right font-semibold whitespace-nowrap">Available After</th>
+                        <th className="px-3 py-2 text-left font-semibold whitespace-nowrap">Notes</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {visibleRows.map((row, idx) => (
+                      {visibleRows.map((row, idx) => {
+                        const startDate = fmtDate(row.date);
+                        const endDate = row.last_date && row.last_date.slice(0, 10) !== row.date.slice(0, 10)
+                          ? fmtDate(row.last_date)
+                          : '';
+                        const breakdown = row.reason_breakdown || [];
+                        return (
                         <tr key={`${row.date}-${row.reference}-${idx}`} className={rowTone(row.type)}>
-                          <td className="px-3 py-2 whitespace-nowrap text-gray-600 dark:text-slate-300">{fmtDate(row.date)}</td>
+                          <td className="px-3 py-2 whitespace-nowrap text-gray-600 dark:text-slate-300">
+                            {startDate}
+                            {endDate && (
+                              <div className="text-[10px] text-gray-400 dark:text-slate-500">→ {endDate}</div>
+                            )}
+                          </td>
                           <td className="px-3 py-2 whitespace-nowrap">
                             <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${typeBadge(row.type)}`}>
                               {row.type_label}
                             </span>
                           </td>
                           <td className="px-3 py-2 whitespace-nowrap text-gray-600 dark:text-slate-300">{row.reference || '—'}</td>
-                          <td className="px-3 py-2 max-w-[220px] truncate text-gray-600 dark:text-slate-300">{row.order_name || row.label || '—'}</td>
+                          <td className="px-3 py-2 max-w-[200px] truncate text-gray-600 dark:text-slate-300">{row.order_name || row.label || '—'}</td>
+                          <td className="px-3 py-2">
+                            {breakdown.length > 0 ? (
+                              <div className="flex flex-wrap gap-1">
+                                {breakdown.map((item) => (
+                                  <span
+                                    key={`${row.reference}-${item.reason}`}
+                                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap ${reasonBadgeClass(item.reason)}`}
+                                  >
+                                    {item.reason_label}
+                                    <span className="opacity-80">{fmtCell(item.quantity, selectedMat.type)}</span>
+                                  </span>
+                                ))}
+                              </div>
+                            ) : (
+                              <span className="text-xs text-gray-500 dark:text-slate-400">{row.reason_label || '—'}</span>
+                            )}
+                          </td>
                           <td className="px-3 py-2 text-right font-semibold text-green-700 dark:text-green-400">{row.direction === 'in' ? fmtCell(row.quantity, selectedMat.type) : '—'}</td>
                           <td className="px-3 py-2 text-right font-semibold text-red-700 dark:text-red-400">{row.direction === 'out' ? fmtCell(row.quantity, selectedMat.type) : '—'}</td>
                           <td className="px-3 py-2 text-right font-semibold text-gray-900 dark:text-slate-100">{fmtCell(row.available_after, selectedMat.type)}</td>
+                          <td className="px-3 py-2 max-w-[180px] text-xs text-gray-500 dark:text-slate-400">{row.notes || '—'}</td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
