@@ -1,5 +1,5 @@
 'use client';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   X, FileSpreadsheet, Package, ChevronRight, Loader2,
   Download, AlertCircle, CheckCircle2, Calendar, Boxes,
@@ -231,6 +231,8 @@ interface Props {
 
 export const GenerateExcelSidebar = ({ isOpen, onClose, telegramUsername }: Props) => {
   const [step, setStep] = useState<1 | 2 | 3>(1);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const STOCK_KEEPER_INVENTORY_ID = 2;
 
   // Step 1
   const [materials, setMaterials] = useState<Material[]>([]);
@@ -265,6 +267,7 @@ export const GenerateExcelSidebar = ({ isOpen, onClose, telegramUsername }: Prop
     setStep(1);
     setSelectedMat(null);
     setSelectedRecord(null);
+    setRecords([]);
     setReport(null);
     setError(null);
     setBasis('record');
@@ -276,6 +279,12 @@ export const GenerateExcelSidebar = ({ isOpen, onClose, telegramUsername }: Prop
     loadInventories();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
+
+  useEffect(() => {
+    if (error) {
+      scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [error]);
 
   const loadMaterials = async () => {
     try {
@@ -307,6 +316,7 @@ export const GenerateExcelSidebar = ({ isOpen, onClose, telegramUsername }: Prop
   const selectMaterial = async (mat: Material) => {
     setSelectedMat(mat);
     setSelectedRecord(null);
+    setRecords([]);
     setReport(null);
     setError(null);
     setStep(2);
@@ -314,9 +324,16 @@ export const GenerateExcelSidebar = ({ isOpen, onClose, telegramUsername }: Prop
     if (mat.type === 'P' || mat.type === 'L') {
       setRecLoading(true);
       try {
-        const res = await api.get(`/material-usage-progress/${mat.id}/`);
-        const recs: LandPRecord[] = (res.data.timeline || [])
-          .filter((e: TimelineEvent) => e.type === 'record' && (e.source === 'purchased' || e.source === 'default'))
+        // Only Stock Keeper (inventory 2) records, purchases/manual additions.
+        const res = await api.get(`/material-usage-progress/${mat.id}/`, {
+          params: { inventory: STOCK_KEEPER_INVENTORY_ID, event_type: 'record' },
+        });
+        const recs: LandPRecord[] = ((res.data.timeline || []) as TimelineEvent[])
+          .filter((e: TimelineEvent) =>
+            e.type === 'record' &&
+            e.inventory_id === STOCK_KEEPER_INVENTORY_ID &&
+            (e.source === 'purchased' || e.source === 'default')
+          )
           .map((e: TimelineEvent) => ({
             id: e.record_id!,
             first_amount: e.amount,
@@ -326,13 +343,16 @@ export const GenerateExcelSidebar = ({ isOpen, onClose, telegramUsername }: Prop
             created_by: e.created_by ?? null,
             source: e.source as 'purchased' | 'default',
             purchase_id: e.purchase_id ?? null,
-            inventory_id: e.inventory_id ?? 0,
+            inventory_id: e.inventory_id ?? STOCK_KEEPER_INVENTORY_ID,
             inventory_name: e.inventory_name ?? '',
           }))
-          .sort((a: LandPRecord, b: LandPRecord) => b.created_at.localeCompare(a.created_at));
+          .sort((a: LandPRecord, b: LandPRecord) => {
+            const diff = new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+            return diff !== 0 ? diff : b.id - a.id;
+          });
         setRecords(recs);
-      } catch {
-        setError('Failed to load stock records');
+      } catch (err: any) {
+        setError(err?.response?.data?.error || 'Failed to load stock records');
       } finally {
         setRecLoading(false);
       }
@@ -467,7 +487,7 @@ export const GenerateExcelSidebar = ({ isOpen, onClose, telegramUsername }: Prop
           <Step n={3} label="Report" active={step === 3} done={false} />
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5">
+        <div className="flex-1 overflow-y-auto p-5" ref={scrollRef}>
           {error && (
             <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-900/20 dark:text-red-300">
               <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
@@ -543,7 +563,7 @@ export const GenerateExcelSidebar = ({ isOpen, onClose, telegramUsername }: Prop
               {basis === 'record' && (
                 <div>
                   <div className="text-xs text-gray-500 dark:text-slate-400 mb-3">
-                    Choose the purchase or manual addition you want to follow. Transfers will be included in availability but hidden from the report list.
+                    Stock Keeper purchases and manual additions only, newest first. Transfers and personal stock are excluded from this list.
                   </div>
                   {recLoading ? (
                     <div className="flex items-center gap-2 text-sm text-gray-500 dark:text-slate-400 py-6">
@@ -551,28 +571,35 @@ export const GenerateExcelSidebar = ({ isOpen, onClose, telegramUsername }: Prop
                     </div>
                   ) : records.length === 0 ? (
                     <div className="rounded-xl border border-gray-200 dark:border-slate-700 p-6 text-sm text-gray-500 dark:text-slate-400">
-                      No purchase or manual-addition records found. Use the Date range tab instead.
+                      No purchase or manual-addition records found in Stock Keeper. Use the Date range tab instead.
                     </div>
                   ) : (
                     <div className="space-y-2">
-                      {records.map((rec) => (
+                      {records.map((rec) => {
+                        const isOpening = reportLoading && selectedRecord?.id === rec.id;
+                        return (
                         <button
                           key={rec.id}
+                          type="button"
                           onClick={() => selectRecord(rec)}
-                          className="w-full text-left rounded-xl border border-gray-200 dark:border-slate-700 p-3 hover:border-blue-500 dark:hover:border-blue-500 transition-colors"
+                          disabled={reportLoading}
+                          className="w-full text-left rounded-xl border border-gray-200 dark:border-slate-700 p-3 hover:border-blue-500 dark:hover:border-blue-500 transition-colors disabled:opacity-60 disabled:cursor-wait"
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-medium text-gray-900 dark:text-slate-100">
+                            <span className="font-medium text-gray-900 dark:text-slate-100 inline-flex items-center gap-2">
                               {fmtAmt(rec.first_amount, selectedMat.type)} · {fmtDate(rec.created_at)}
+                              {isOpening && <Loader2 className="w-4 h-4 animate-spin text-blue-600 dark:text-blue-400" />}
                             </span>
                             <span className="text-xs text-gray-500 dark:text-slate-400">{rec.inventory_name}</span>
                           </div>
                           <div className="text-xs text-gray-500 dark:text-slate-400 mt-1">
-                            {rec.source === 'purchased' ? 'Purchase' : 'Manual addition'}
-                            {rec.created_by ? ` · @${rec.created_by}` : ''}
+                            {isOpening
+                              ? 'Building report...'
+                              : `${rec.source === 'purchased' ? 'Purchase' : 'Manual addition'}${rec.created_by ? ` · @${rec.created_by}` : ''} · Remaining: ${fmtAmt(rec.current_amount, selectedMat.type)}`}
                           </div>
                         </button>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
