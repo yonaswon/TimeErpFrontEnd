@@ -286,6 +286,10 @@ export const GenerateExcelSidebar = ({ isOpen, onClose, telegramUsername }: Prop
     }
   }, [error]);
 
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, [step]);
+
   const loadMaterials = async () => {
     try {
       setMatsLoading(true);
