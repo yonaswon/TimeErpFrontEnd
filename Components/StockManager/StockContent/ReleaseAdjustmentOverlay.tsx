@@ -13,6 +13,23 @@ interface Props {
     onSuccess: () => void;
 }
 
+function extractErrorMessage(err: any): string {
+    const data = err?.response?.data;
+    const simple = data?.error || data?.detail;
+    if (simple) {
+        return typeof simple === 'string' ? simple : JSON.stringify(simple);
+    }
+    if (data && typeof data === 'object') {
+        const parts: string[] = [];
+        Object.entries(data).forEach(([key, value]) => {
+            const text = Array.isArray(value) ? value.join(' ') : String(value);
+            parts.push(key === 'amount' || key === 'non_field_errors' ? text : `${key}: ${text}`);
+        });
+        if (parts.length > 0) return parts.join(' · ');
+    }
+    return err?.message || 'Failed to create adjustment release';
+}
+
 export default function ReleaseAdjustmentOverlay({ materialId, materialName, materialType, available, onClose, onSuccess }: Props) {
     const [amount, setAmount] = useState('');
     const [submitting, setSubmitting] = useState(false);
@@ -41,8 +58,7 @@ export default function ReleaseAdjustmentOverlay({ materialId, materialName, mat
                 onSuccess();
             }, 1000);
         } catch (err: any) {
-            const detail = err.response?.data?.error;
-            setError(detail || 'Failed to create adjustment release');
+            setError(extractErrorMessage(err));
         } finally {
             setSubmitting(false);
         }
